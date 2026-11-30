@@ -1,41 +1,88 @@
-# Meta Conan: A Yocto layer for Conan client
+# meta-conan
 
 [![Yocto Layer Validation](https://github.com/conan-io/meta-conan/actions/workflows/yocto-validation.yml/badge.svg)](https://github.com/conan-io/meta-conan/actions/workflows/yocto-validation.yml)
 
+A Yocto layer that brings the [Conan](https://conan.io) C/C++ package manager to the Yocto Project.
 
-## Introduction
+Build a Yocto SDK with this layer and it comes with Conan ready to cross-compile for your device. Install the SDK, source its environment and use `conan install` as you do on your desktop.
 
-This layer collects recipes required to use the Conan Package Manager client in the Yocto builds.
-With this layer you can write simple Bitbake recipes to retrieve and deploy Conan packages from an Artifactory repository.
+## Supported releases
 
-*conan-mosquitto_2.0.18.bb*
+| Yocto release | Conan |
+|---|---|
+| Scarthgap (5.0) | 2.34.0 |
+| Wrynose (6.0) | 2.34.0 |
+
+## Adding the layer
+
+The layer needs [openembedded-core](https://git.openembedded.org/openembedded-core) plus meta-oe and meta-python from [meta-openembedded](https://git.openembedded.org/meta-openembedded):
+
 ```
-    inherit conan
+bitbake-layers add-layer ../meta-openembedded/meta-oe
+bitbake-layers add-layer ../meta-openembedded/meta-python
+bitbake-layers add-layer ../meta-conan
+```
 
-    DESCRIPTION = "An open source MQTT broker"
-    LICENSE = "EPL-1.0"
+## Using Conan with the Yocto SDK
 
-    CONAN_PKG = "mosquitto/2.0.18"
-````
+1. Enable Conan in the SDK of your images in `local.conf`:
 
-## Conan 2.x support
+   ```
+   IMAGE_CLASSES += "conan-sdk"
+   ```
 
-This current branch is **only** working with Conan 2.x. If you are using Conan 1.x, please use other branches without the `conan2` prefix.
+2. Build and install the SDK:
 
-## Documentation
+   ```
+   bitbake <image> -c populate_sdk
+   ./tmp/deploy/sdk/<sdk-installer>.sh
+   ```
 
-Read how to use this layer in the Conan documentation: https://docs.conan.io/en/latest/integrations/cross_platform/yocto.html
+3. Build your project with the SDK:
 
-**WARNING**: The current documentation is outdated and should not work properly
+   ```
+   source <sdk-dir>/environment-setup-<target>
+   conan install . -pr:h "$CONAN_YOCTO_HOST_PROFILE" -pr:b "$CONAN_YOCTO_BUILD_PROFILE" --build=missing
+   cmake --preset conan-release
+   cmake --build --preset conan-release
+   ```
 
-## Requirements
+[tests/sdk-app](tests/sdk-app) is a complete example that mixes Conan packages, a Conan build tool and a library from the Yocto image.
 
-This layer depends on the `meta-python` layer: https://layers.openembedded.org/layerindex/branch/thud/layer/meta-python/
+The SDK provides two Conan profiles:
+
+- **Host profile** (`CONAN_YOCTO_HOST_PROFILE`): your device. Architecture, compiler and sysroot come from the image, and CMake finds the libraries already in the Yocto sysroot, so you can mix Conan packages with libraries from your image.
+- **Build profile** (`CONAN_YOCTO_BUILD_PROFILE`): the machine running the SDK. Tools your build needs, such as code generators, are built to run there.
+
+The settings in the host profile can be changed from the image configuration:
+
+| Variable | Default |
+|---|---|
+| `CONAN_ARCH` | Derived from the machine tuning |
+| `CONAN_COMPILER_VERSION` | GCC major version of the image |
+| `CONAN_COMPILER_LIBCXX` | `libstdc++11` |
+| `CONAN_COMPILER_CPPSTD` | `gnu17` |
+| `CONAN_BUILD_TYPE` | `Release` |
+
+The integration is tested with GCC toolchains and CMake projects.
+
+## Deploying Conan packages into an image (legacy)
+
+`conan.bbclass` installs the libraries and executables of a Conan package into an image. It needs network access during the build.
+
+```
+inherit conan
+
+DESCRIPTION = "An open source MQTT broker"
+LICENSE = "EPL-1.0"
+
+CONAN_PKG = "mosquitto/2.0.18"
+```
 
 ## Contributing
 
-Please submit any patches against the `meta-conan` layer by using the GitHub pull-request feature. Use the default branch (currently `conan2/scarthgap`) as base branch.
+Please submit patches with GitHub pull requests. See [.github/CI.md](.github/CI.md) to run the CI checks locally.
 
 ## License
 
-[MIT](https://github.com/conan-io/conan/blob/develop/LICENSE.md)
+[MIT](LICENSE.md)
