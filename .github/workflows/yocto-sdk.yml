@@ -20,7 +20,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        release: [scarthgap, wrynose]
+        # The sstate mirror covers less than half of the Scarthgap SDK, which does not
+        # fit in the job time limit. yocto-validation.yml still covers Scarthgap.
+        release: [wrynose]
     env:
       WORK: /mnt/yocto
       CI_SCRIPT: python3 ${{ github.workspace }}/.github/scripts/yocto_ci.py
@@ -32,32 +34,13 @@ jobs:
       with:
         workdir: ${{ env.WORK }}
 
-    - name: Restore downloads and sstate
-      uses: actions/cache/restore@v4
-      with:
-        path: |
-          ${{ env.WORK }}/downloads
-          ${{ env.WORK }}/sstate-cache
-        key: sdk-${{ matrix.release }}-${{ github.run_id }}
-        restore-keys: sdk-${{ matrix.release }}-
-
+    # No actions/cache here. The SDK sstate does not fit in the repository cache quota,
+    # so the build relies on the Yocto Project sstate mirror configured by setup-build.
     - name: Setup build
       run: $CI_SCRIPT ${{ matrix.release }} "$WORK" setup-build
 
-    # A cold SDK build may not fit in one run. The step timeout leaves time to save
-    # the partial sstate so the next run continues from there.
     - name: Build and install the SDK
-      timeout-minutes: 300
       run: $CI_SCRIPT ${{ matrix.release }} "$WORK" build-sdk
-
-    - name: Save downloads and sstate
-      if: always()
-      uses: actions/cache/save@v4
-      with:
-        path: |
-          ${{ env.WORK }}/downloads
-          ${{ env.WORK }}/sstate-cache
-        key: sdk-${{ matrix.release }}-${{ github.run_id }}
 
     - name: Build and run the test project with the SDK
       run: $CI_SCRIPT ${{ matrix.release }} "$WORK" test-sdk-app

@@ -10,7 +10,7 @@ A small C++ application cross-compiled with the Conan client and profiles shippe
 
 The application creates a FlatBuffers message, compresses and decompresses it with zlib and prints the result with fmt.
 
-The [weekly SDK workflow](../../.github/workflows/yocto-sdk.yml) builds and runs this example on every supported Yocto release.
+The [weekly SDK workflow](../../.github/workflows/yocto-sdk.yml) builds and runs this example with a Wrynose SDK.
 
 ## Prepare the SDK
 

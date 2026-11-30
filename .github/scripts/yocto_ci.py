@@ -89,10 +89,11 @@ def conan_version():
 
 
 def step_setup_build(build):
-    """Clone openembedded-core, bitbake and meta-openembedded and create the build directory."""
+    """Clone the layers and create a poky build directory that uses the Yocto Project sstate mirror."""
     repos = {
         "openembedded-core": ("https://git.openembedded.org/openembedded-core", build.release),
         "bitbake": ("https://git.openembedded.org/bitbake", RELEASES[build.release]),
+        "meta-yocto": ("https://git.yoctoproject.org/meta-yocto", build.release),
         "meta-openembedded": ("https://git.openembedded.org/meta-openembedded", build.release),
     }
     for name, (url, branch) in repos.items():
@@ -101,15 +102,19 @@ def step_setup_build(build):
             subprocess.run(["git", "clone", "-q", "--depth", "1", "-b", branch, url, str(dest)], check=True)
     build.run("true")
     (build.builddir / "conf" / "auto.conf").write_text(
+        'DISTRO = "poky"\n'
         f'DL_DIR = "{build.workdir}/downloads"\n'
         f'SSTATE_DIR = "{build.workdir}/sstate-cache"\n'
         'BB_HASHSERVE_DB_DIR = "${SSTATE_DIR}"\n'
+        'BB_HASHSERVE_UPSTREAM = "wss://hashserv.yoctoproject.org/ws"\n'
+        # sstate.yoctoproject.org challenges the browser User-Agent sent by the Scarthgap bitbake
+        'SSTATE_MIRRORS ?= "file://.* https://cdn.jsdelivr.net/yocto/sstate/all/PATH;downloadfilename=PATH"\n'
         'INHERIT += "rm_work"\n'
         'IMAGE_CLASSES += "conan-sdk"\n'
         # Yocto provided library consumed by the SDK test project
         'TOOLCHAIN_TARGET_TASK:append = " zlib-dev"\n'
     )
-    for layer in ("meta-openembedded/meta-oe", "meta-openembedded/meta-python"):
+    for layer in ("meta-yocto/meta-poky", "meta-openembedded/meta-oe", "meta-openembedded/meta-python"):
         build.run("bitbake-layers", "add-layer", str(build.layers / layer))
     build.run("bitbake-layers", "add-layer", str(LAYER))
     build.run("bitbake-layers", "show-layers")
