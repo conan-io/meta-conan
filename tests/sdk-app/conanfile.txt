@@ -1,0 +1,13 @@
+[requires]
+fmt/12.2.1
+flatbuffers/25.12.19
+
+[tool_requires]
+flatbuffers/25.12.19
+
+[generators]
+CMakeDeps
+CMakeToolchain
+
+[layout]
+cmake_layout

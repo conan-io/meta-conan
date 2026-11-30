@@ -1,0 +1,31 @@
+name: Prepare Yocto host
+description: Install the host packages required by Yocto and create the work directory
+
+inputs:
+  workdir:
+    description: Directory for layers, build, downloads and sstate
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        DEBIAN_FRONTEND: noninteractive
+      run: |
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+        sudo apt-get -qq update
+        # Union of the Ubuntu build host packages required by every supported release.
+        # lz4 provides lz4c, still a HOSTTOOLS entry in Scarthgap.
+        # https://docs.yoctoproject.org/scarthgap/ref-manual/system-requirements.html#ubuntu-and-debian
+        # https://docs.yoctoproject.org/wrynose/ref-manual/system-requirements.html#ubuntu-and-debian
+        sudo apt-get -qq install -y --no-install-recommends \
+          build-essential chrpath cpio debianutils diffstat file gawk gcc git iputils-ping \
+          libacl1 libcrypt-dev locales lz4 python3 python3-git python3-jinja2 python3-pexpect \
+          python3-pip python3-subunit socat texinfo unzip wget xz-utils zstd
+        sudo locale-gen en_US.UTF-8
+        # Ubuntu 24.04 blocks the unprivileged user namespaces bitbake uses for task isolation
+        # https://discourse.ubuntu.com/t/ubuntu-24-04-lts-noble-numbat-release-notes/39890#unprivileged-user-namespace-restrictions
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        sudo mkdir -p "${{ inputs.workdir }}" && sudo chown "$USER" "${{ inputs.workdir }}"
+        df -h "${{ inputs.workdir }}"

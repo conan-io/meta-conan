@@ -2,77 +2,74 @@ name: Yocto Layer Validation
 
 on:
   push:
-    branches: [ 'conan2/*' ]
-    paths:
-      - '**'
-      - '!README.md'
-      - '!LICENSE.md'
+    paths-ignore:
+      - '**.md'
   pull_request:
-    branches: [ 'conan2/*' ]
-    paths:
-      - '**'
-      - '!README.md'
-      - '!LICENSE.md'
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+  schedule:
+    # Weekly, to catch breakage introduced by new LTS point releases
+    - cron: '0 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  validate-layer:
-    runs-on: ubuntu-22.04
+  validate:
+    name: ${{ matrix.release }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [scarthgap, wrynose]
+    env:
+      WORK: /mnt/yocto
+      CI_SCRIPT: python3 ${{ github.workspace }}/.github/scripts/yocto_ci.py
 
     steps:
-    - name: Extract Yocto release name
-      run: |
-        BRANCH_NAME=${GITHUB_REF#refs/heads/}
-          if [[ $BRANCH_NAME == "conan2/"* ]]; then
-            YOCTO_RELEASE=$(echo $BRANCH_NAME | cut -d'/' -f2)
-          else
-            YOCTO_RELEASE=$(echo $GITHUB_BASE_REF | cut -d'/' -f2)
-          fi
-          echo "YOCTO_RELEASE=$YOCTO_RELEASE" >> $GITHUB_ENV
+    - uses: actions/checkout@v4
 
-    - name: Checkout meta-conan
-      uses: actions/checkout@v3
+    - uses: ./.github/actions/prepare-yocto-host
       with:
-        path: meta-conan
+        workdir: ${{ env.WORK }}
 
-    - name: Install dependencies
-      env:
-        DEBIAN_FRONTEND: noninteractive
-      run: |
-        sudo apt-get -qq update
-        sudo apt-get -qq install -y --no-install-recommends --no-install-suggests \
-          gawk wget git diffstat unzip texinfo gcc build-essential \
-          chrpath socat cpio python3 python3-pip python3-pexpect xz-utils debianutils \
-          iputils-ping python3-git python3-jinja2 libegl1-mesa-dev libsdl1.2-dev pylint xterm
+    - name: Restore downloads and sstate
+      uses: actions/cache@v4
+      with:
+        path: |
+          ${{ env.WORK }}/downloads
+          ${{ env.WORK }}/sstate-cache
+        key: yocto-${{ matrix.release }}-${{ hashFiles('recipes-*/**', 'classes/**') }}
+        restore-keys: yocto-${{ matrix.release }}-
 
-    - name: Clone Poky
-      run: |
-        git clone -b ${{ env.YOCTO_RELEASE }} --depth 1 git://git.yoctoproject.org/poky
-        cd poky
-        git checkout -q ${{ env.YOCTO_RELEASE }}
+    - name: Setup build
+      run: $CI_SCRIPT ${{ matrix.release }} "$WORK" setup-build
 
-    - name: Clone meta-openembedded
-      run: |
-        git clone -b ${{ env.YOCTO_RELEASE }} --depth 1 git://git.openembedded.org/meta-openembedded
-        cd meta-openembedded
-        git checkout -q ${{ env.YOCTO_RELEASE }}
+    - name: Parse recipes
+      run: $CI_SCRIPT ${{ matrix.release }} "$WORK" parse-recipes
 
-    - name: Add Conan Mosquitto example
-      run: |
-        mkdir recipes-example
-        echo 'inherit conan' > recipes-example/conan-mosquitto_2.0.18.bb
-        echo 'DESCRIPTION = "An open source MQTT broker"' >> recipes-example/conan-mosquitto_2.0.18.bb
-        echo 'LICENSE = "EPL-1.0"' >> recipes-example/conan-mosquitto_2.0.18.bb
-        echo 'CONAN_PKG = "mosquitto/2.0.18"' >> recipes-example/conan-mosquitto_2.0.18.bb
+    - name: Build Conan client (native)
+      run: $CI_SCRIPT ${{ matrix.release }} "$WORK" build-conan-native
 
-    - name: Setup build environment
-      run: |
-        source poky/oe-init-build-env build
+    - name: Validate SDK Conan profiles
+      run: $CI_SCRIPT ${{ matrix.release }} "$WORK" check-sdk-profiles
 
-        echo 'IMAGE_INSTALL:append = " conan-mosquitto"' >> ${{ github.workspace }}/build/conf/local.conf
-        echo 'CONAN_BUILD_POLICY = "missing"' >> ${{ github.workspace }}/build/conf/local.conf
+    - name: Resolve SDK dependencies
+      run: $CI_SCRIPT ${{ matrix.release }} "$WORK" check-sdk-deps
 
-        bitbake-layers add-layer ../meta-openembedded/meta-oe
-        bitbake-layers add-layer ../meta-openembedded/meta-python
-        bitbake-layers add-layer ../meta-conan
-
-        bitbake-layers show-layers
+    - name: Upload logs
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: logs-${{ matrix.release }}
+        path: |
+          ${{ env.WORK }}/parse.log
+          ${{ env.WORK }}/profiles
+          ${{ env.WORK }}/build/tmp*/log/cooker
+        if-no-files-found: ignore

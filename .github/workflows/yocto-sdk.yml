@@ -1,0 +1,73 @@
+name: Yocto SDK Integration
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 2 * * 0'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sdk:
+    name: ${{ matrix.release }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        release: [scarthgap, wrynose]
+    env:
+      WORK: /mnt/yocto
+      CI_SCRIPT: python3 ${{ github.workspace }}/.github/scripts/yocto_ci.py
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - uses: ./.github/actions/prepare-yocto-host
+      with:
+        workdir: ${{ env.WORK }}
+
+    - name: Restore downloads and sstate
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ${{ env.WORK }}/downloads
+          ${{ env.WORK }}/sstate-cache
+        key: sdk-${{ matrix.release }}-${{ github.run_id }}
+        restore-keys: sdk-${{ matrix.release }}-
+
+    - name: Setup build
+      run: $CI_SCRIPT ${{ matrix.release }} "$WORK" setup-build
+
+    # A cold SDK build may not fit in one run. The step timeout leaves time to save
+    # the partial sstate so the next run continues from there.
+    - name: Build and install the SDK
+      timeout-minutes: 300
+      run: $CI_SCRIPT ${{ matrix.release }} "$WORK" build-sdk
+
+    - name: Save downloads and sstate
+      if: always()
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ${{ env.WORK }}/downloads
+          ${{ env.WORK }}/sstate-cache
+        key: sdk-${{ matrix.release }}-${{ github.run_id }}
+
+    - name: Build and run the test project with the SDK
+      run: $CI_SCRIPT ${{ matrix.release }} "$WORK" test-sdk-app
+
+    - name: Upload logs
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: sdk-logs-${{ matrix.release }}
+        path: |
+          ${{ env.WORK }}/build/tmp*/log/cooker
+          ${{ env.WORK }}/sdk-app/build/Release/CMakeCache.txt
+        if-no-files-found: ignore
