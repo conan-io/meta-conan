@@ -75,10 +75,10 @@ conan_do_configure() {
     mkdir -p "${CONAN_HOME}"
 
     bbnote "Creating Conan configuration"
-    printf "core:non_interactive=1\n" > "${CONAN_HOME}/conan.conf"
-    printf "core:default_build_profile=${CONAN_PROFILE_BUILD_PATH}\n" >> "${CONAN_HOME}/conan.conf"
-    printf "core:default_profile=${CONAN_PROFILE_HOST_PATH}\n" >> "${CONAN_HOME}/conan.conf"
-    printf "core.sources:download_cache=${CONAN_CONF_SOURCES_DOWNLOAD_CACHE}\n" >> "${CONAN_HOME}/conan.conf"
+    printf "core:non_interactive=1\n" > "${CONAN_HOME}/global.conf"
+    printf "core:default_build_profile=${CONAN_PROFILE_BUILD_PATH}\n" >> "${CONAN_HOME}/global.conf"
+    printf "core:default_profile=${CONAN_PROFILE_HOST_PATH}\n" >> "${CONAN_HOME}/global.conf"
+    printf "core.sources:download_cache=${CONAN_CONF_SOURCES_DOWNLOAD_CACHE}\n" >> "${CONAN_HOME}/global.conf"
 
     if [ -n "${CONAN_CONFIG_URL}" ]; then
         bbnote "Installing Conan configuration from: ${CONAN_CONFIG_URL}"
