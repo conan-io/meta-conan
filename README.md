@@ -47,7 +47,7 @@ bitbake-layers add-layer ../meta-conan
    cmake --build --preset conan-release
    ```
 
-[tests/sdk-app](tests/sdk-app) is a complete example that mixes Conan packages, a Conan build tool and a library from the Yocto image.
+[examples/sdk](examples/sdk) is a complete example that mixes Conan packages, a Conan build tool and a library from the Yocto image.
 
 The SDK provides two Conan profiles:
 
@@ -82,6 +82,10 @@ CONAN_PKG = "mosquitto/2.0.18"
 ## Contributing
 
 Please submit patches with GitHub pull requests. See [.github/CI.md](.github/CI.md) to run the CI checks locally.
+
+## Maintainers
+
+The [Conan](https://conan.io) team, info@conan.io. See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## License
 
