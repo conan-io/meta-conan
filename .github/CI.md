@@ -1,26 +1,26 @@
 # Continuous integration
 
-Two workflows validate the layer:
-
 | Workflow | When | What |
 |---|---|---|
-| [yocto-validation.yml](workflows/yocto-validation.yml) | Every push and pull request, and weekly | On every supported release, parses all recipes, builds `python3-conan-native`, validates the generated SDK profiles for several machines and resolves the `populate_sdk` dependencies |
-| [yocto-sdk.yml](workflows/yocto-sdk.yml) | Weekly and on demand | Builds and installs a real Wrynose SDK for `qemuarm64` and uses it to build and run [tests/sdk-app](../tests/sdk-app) |
+| [yocto-validation.yml](workflows/yocto-validation.yml) | Every push and pull request, and weekly | On every supported release, runs `yocto-check-layer` and the meta-conan tests with `oe-selftest` |
+| [examples.yml](workflows/examples.yml) | Weekly and on demand | Runs every example of [examples](../examples) on Wrynose |
 
-Both use [scripts/yocto_ci.py](scripts/yocto_ci.py), which runs the same steps locally and in GitHub Actions. It only needs Python 3 and the [host packages required by Yocto](https://docs.yoctoproject.org/ref-manual/system-requirements.html#required-packages-for-the-build-host). [actions/prepare-yocto-host](actions/prepare-yocto-host/action.yml) installs them on the runners.
+The workflows run the same commands as a developer would. Each release is set up the way its quick build guide describes ([Scarthgap](https://docs.yoctoproject.org/scarthgap/brief-yoctoprojectqs/index.html), [Wrynose](https://docs.yoctoproject.org/wrynose/brief-yoctoprojectqs/index.html)), with the Yocto Project sstate mirror enabled. [actions/prepare-yocto-host](actions/prepare-yocto-host/action.yml) installs the host packages.
 
-## Running the checks locally
+## Tests
+
+The tests live in [lib/oeqa/selftest/cases/conan.py](../lib/oeqa/selftest/cases/conan.py). They check that the recipes parse without warnings, that the native Conan client runs, that the SDK profiles are correct for several machines, that the SDK environment script exports them and that the SDK dependencies resolve. To run them, add meta-conan, meta-oe and meta-python to a build and run:
 
 ```
-python3 .github/scripts/yocto_ci.py <release> <workdir> setup-build parse-recipes build-conan-native check-sdk-profiles check-sdk-deps
-python3 .github/scripts/yocto_ci.py <release> <workdir> setup-build build-sdk test-sdk-app
-python3 .github/scripts/yocto_ci.py --help
+oe-selftest -r conan
 ```
 
-`<workdir>` holds the layers, the build directory, the downloads and the sstate cache, so later runs reuse them.
+## Examples
 
-The build uses the poky distro with the [Yocto Project sstate mirror](https://docs.yoctoproject.org/dev-manual/poky-manual-setup.html#building-your-image) and hash equivalence server, so most of the toolchain is downloaded instead of built. bitbake needs the `websockets` Python module (`python3-websockets` on Ubuntu) to reach the hash equivalence server.
+Each directory in [examples](../examples) is a self-contained use case:
 
-## SDK test project
+- `README.md` explains the steps to users.
+- `local.conf` holds the lines a user adds to their build, including the machine.
+- `build.py` runs the steps of the README and checks the result. It runs from a sourced build environment, so a developer runs the same thing as CI.
 
-`test-sdk-app` builds the example in [tests/sdk-app](../tests/sdk-app) with the installed SDK, runs it with QEMU and checks that it is an AArch64 binary linked against the zlib of the SDK sysroot.
+`examples.yml` runs one job per directory. Each job creates the build with [examples/setup.py](../examples/setup.py) and runs the `build.py` of the example, the same commands a developer runs locally. To add an example, add a directory with these files.

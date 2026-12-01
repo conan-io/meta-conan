@@ -1,4 +1,4 @@
-name: Yocto SDK Integration
+name: Examples
 
 on:
   workflow_dispatch:
@@ -13,44 +13,61 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  sdk:
-    name: ${{ matrix.release }}
+  list:
+    runs-on: ubuntu-24.04
+    outputs:
+      examples: ${{ steps.list.outputs.examples }}
+    steps:
+    - uses: actions/checkout@v4
+    - id: list
+      run: echo "examples=$(find examples -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+
+  example:
+    needs: list
+    name: ${{ matrix.example }} (${{ matrix.release }})
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     strategy:
       fail-fast: false
       matrix:
-        # The sstate mirror covers less than half of the Scarthgap SDK, which does not
-        # fit in the job time limit. yocto-validation.yml still covers Scarthgap.
+        example: ${{ fromJSON(needs.list.outputs.examples) }}
+        # The sstate mirror covers less than half of the Scarthgap SDK. A cold build takes
+        # about 3 hours on 8 cores, too close to the job time limit on a standard runner.
+        # yocto-validation.yml still covers Scarthgap.
         release: [wrynose]
     env:
       WORK: /mnt/yocto
-      CI_SCRIPT: python3 ${{ github.workspace }}/.github/scripts/yocto_ci.py
+      LAYER: ${{ github.workspace }}/meta-conan
+    defaults:
+      run:
+        working-directory: /mnt/yocto
 
     steps:
     - uses: actions/checkout@v4
+      with:
+        path: meta-conan
 
-    - uses: ./.github/actions/prepare-yocto-host
+    - uses: ./meta-conan/.github/actions/prepare-yocto-host
       with:
         workdir: ${{ env.WORK }}
 
-    # No actions/cache here. The SDK sstate does not fit in the repository cache quota,
-    # so the build relies on the Yocto Project sstate mirror configured by setup-build.
-    - name: Setup build
-      run: $CI_SCRIPT ${{ matrix.release }} "$WORK" setup-build
+    # No actions/cache here. The sstate of the examples does not fit in the repository
+    # cache quota, so the build relies on the Yocto Project sstate mirror of poky-with-sstate.
+    - name: Set up the build
+      run: |
+        python3 "$LAYER/examples/setup.py" ${{ matrix.example }} "$WORK"
+        # Keeps the build within the disk of the runner
+        echo 'INHERIT += "rm_work"' >> bitbake-builds/poky-wrynose/build/conf/local.conf
 
-    - name: Build and install the SDK
-      run: $CI_SCRIPT ${{ matrix.release }} "$WORK" build-sdk
-
-    - name: Build and run the test project with the SDK
-      run: $CI_SCRIPT ${{ matrix.release }} "$WORK" test-sdk-app
+    - name: Run the example
+      run: |
+        source bitbake-builds/poky-wrynose/build/init-build-env
+        python3 "$LAYER/examples/${{ matrix.example }}/build.py"
 
     - name: Upload logs
       if: failure()
       uses: actions/upload-artifact@v4
       with:
-        name: sdk-logs-${{ matrix.release }}
-        path: |
-          ${{ env.WORK }}/build/tmp*/log/cooker
-          ${{ env.WORK }}/sdk-app/build/Release/CMakeCache.txt
+        name: logs-${{ matrix.example }}-${{ matrix.release }}
+        path: ${{ env.WORK }}/bitbake-builds/poky-wrynose/build/tmp*/log/cooker
         if-no-files-found: ignore
