@@ -1,0 +1,13 @@
+{
+    "version": "0.5",
+    "requires": [
+        "openssl/3.5.9#platform",
+        "mosquitto/2.0.18#1818b9f724357a3196e29b235ff41072%1744618165.363",
+        "cjson/1.7.16#5942865c9b7be48612e124983b678a6e%1791215357.433"
+    ],
+    "build_requires": [
+        "cmake/3.31.12#71c3a0c80cc89cde62956db9e69550e0%1793881533.662"
+    ],
+    "python_requires": [],
+    "config_requires": []
+}
