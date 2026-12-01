@@ -27,15 +27,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        release: [scarthgap, wrynose]
+        include:
+          - release: scarthgap
+            init-build-env: poky/oe-init-build-env
+          - release: wrynose
+            init-build-env: bitbake-builds/poky-wrynose/build/init-build-env
     env:
       WORK: /mnt/yocto
-      CI_SCRIPT: python3 ${{ github.workspace }}/.github/scripts/yocto_ci.py
+      LAYER: ${{ github.workspace }}/meta-conan
+    defaults:
+      run:
+        working-directory: /mnt/yocto
 
     steps:
     - uses: actions/checkout@v4
+      with:
+        path: meta-conan
 
-    - uses: ./.github/actions/prepare-yocto-host
+    - uses: ./meta-conan/.github/actions/prepare-yocto-host
       with:
         workdir: ${{ env.WORK }}
 
@@ -45,23 +54,57 @@ jobs:
         path: |
           ${{ env.WORK }}/downloads
           ${{ env.WORK }}/sstate-cache
-        key: yocto-${{ matrix.release }}-${{ hashFiles('recipes-*/**', 'classes/**') }}
+        key: yocto-${{ matrix.release }}-${{ hashFiles('meta-conan/recipes-*/**', 'meta-conan/classes/**') }}
         restore-keys: yocto-${{ matrix.release }}-
 
-    - name: Setup build
-      run: $CI_SCRIPT ${{ matrix.release }} "$WORK" setup-build
+    # https://docs.yoctoproject.org/scarthgap/brief-yoctoprojectqs/index.html
+    - name: Set up the build (Scarthgap)
+      if: matrix.release == 'scarthgap'
+      run: |
+        git clone --depth 1 -b scarthgap https://git.yoctoproject.org/poky
+        source poky/oe-init-build-env
+        # The Yocto Project sstate mirror, as described in local.conf. The CDN is used
+        # because sstate.yoctoproject.org challenges the User-Agent sent by this bitbake.
+        echo "BB_HASHSERVE_UPSTREAM = 'wss://hashserv.yoctoproject.org/ws'" >> conf/local.conf
+        echo 'SSTATE_MIRRORS ?= "file://.* https://cdn.jsdelivr.net/yocto/sstate/all/PATH;downloadfilename=PATH"' >> conf/local.conf
 
-    - name: Parse recipes
-      run: $CI_SCRIPT ${{ matrix.release }} "$WORK" parse-recipes
+    # https://docs.yoctoproject.org/wrynose/brief-yoctoprojectqs/index.html
+    # MACHINE is set in local.conf instead of with a machine fragment, so that oe-selftest can change it.
+    - name: Set up the build (Wrynose)
+      if: matrix.release == 'wrynose'
+      run: |
+        git clone --depth 1 -b 2.18 https://git.openembedded.org/bitbake
+        ./bitbake/bin/bitbake-setup --setting default top-dir-prefix "$WORK" \
+          init --non-interactive --skip-selection machine poky-wrynose poky-with-sstate distro/poky
+        echo 'MACHINE ??= "qemux86-64"' >> bitbake-builds/poky-wrynose/build/conf/local.conf
 
-    - name: Build Conan client (native)
-      run: $CI_SCRIPT ${{ matrix.release }} "$WORK" build-conan-native
+    - name: Add meta-conan and its dependencies
+      run: |
+        git clone --depth 1 -b ${{ matrix.release }} https://git.openembedded.org/meta-openembedded
+        source ${{ matrix.init-build-env }}
+        bitbake-layers add-layer "$WORK/meta-openembedded/meta-oe" "$WORK/meta-openembedded/meta-python" "$LAYER"
+        # Shared with actions/cache
+        echo "DL_DIR = \"$WORK/downloads\"" >> conf/local.conf
+        echo "SSTATE_DIR = \"$WORK/sstate-cache\"" >> conf/local.conf
+        # Required by oe-selftest
+        echo 'SANITY_TESTED_DISTROS = ""' >> conf/local.conf
 
-    - name: Validate SDK Conan profiles
-      run: $CI_SCRIPT ${{ matrix.release }} "$WORK" check-sdk-profiles
+    - name: Check the layer with yocto-check-layer
+      run: |
+        source ${{ matrix.init-build-env }}
+        yocto-check-layer-wrapper "$LAYER" --no-auto-dependency \
+          --dependency "$WORK/meta-openembedded/meta-oe" "$WORK/meta-openembedded/meta-python"
 
-    - name: Resolve SDK dependencies
-      run: $CI_SCRIPT ${{ matrix.release }} "$WORK" check-sdk-deps
+    - name: Run the meta-conan tests with oe-selftest
+      # oe-selftest commits a copy of meta-selftest
+      env:
+        GIT_AUTHOR_NAME: CI
+        GIT_AUTHOR_EMAIL: ci@localhost
+        GIT_COMMITTER_NAME: CI
+        GIT_COMMITTER_EMAIL: ci@localhost
+      run: |
+        source ${{ matrix.init-build-env }}
+        oe-selftest -r conan
 
     - name: Upload logs
       if: failure()
@@ -69,7 +112,6 @@ jobs:
       with:
         name: logs-${{ matrix.release }}
         path: |
-          ${{ env.WORK }}/parse.log
-          ${{ env.WORK }}/profiles
-          ${{ env.WORK }}/build/tmp*/log/cooker
+          ${{ env.WORK }}/**/build-st/tmp*/log/cooker
+          ${{ env.WORK }}/**/build/tmp*/log/cooker
         if-no-files-found: ignore
