@@ -1,198 +1,338 @@
 # conan.bbclass
 #
-# Yocto Project bbclass for Conan.io package manager
+# Gets dependencies of a recipe from Conan. Conan uses the prebuilt binaries of the remotes
+# that match the profile, and builds the rest from source with the toolchain and the sysroot
+# of the recipe. CONAN_BUILD_POLICY = "*" builds all of them from source.
 #
-# This bbclass provides the integration of Conan.io into the Yocto Project
+# A CMake recipe whose sources have a conanfile.txt or conanfile.py with the CMakeDeps and
+# CMakeToolchain generators builds against its Conan dependencies:
 #
-# Please open an issue on the GitHub repository if you encounter any problems:
+#   inherit conan
+#
+# A recipe that sets CONAN_PKG has no sources. It installs the executables and the shared
+# libraries of Conan packages, with their dependencies, under CONAN_PKG_PREFIX:
+#
+#   CONAN_PKG = "mosquitto/2.0.18"
+#   inherit conan
+#
+# do_conan_fetch is the only task with network access. It saves the Conan recipes, the
+# sources and the prebuilt binaries of the dependencies in DL_DIR, together with the tools
+# it builds for the machine running bitbake. The build restores them without network access.
 #
 # GitHub Repository: https://github.com/conan-io/meta-conan
-# Issues: https://github.com/conan-io/meta-conan/issues
 
-PV = "0.3.0"
-LICENSE = "MIT"
+# Names used by earlier versions of this class
+CONAN_BUILD_TYPE ?= "${@d.getVar('CONAN_SETTINGS_BUILD_TYPE') or 'Release'}"
+CONAN_COMPILER_CPPSTD ?= "${@d.getVar('CONAN_SETTINGS_COMPILER_CPPSTD') or 'gnu17'}"
+CONAN_COMPILER_LIBCXX ?= "${@d.getVar('CONAN_SETTINGS_COMPILER_LIBCXX') or 'libstdc++11'}"
+
+inherit cmake conan-profile python3native
+
 DEPENDS:append = " python3-conan-native"
-S = "${WORKDIR}/conan"
-# INFO: Use /usr/local to avoid conflicts with system packages
-prefix = "${base_prefix}/usr/local"
 
-CONAN_HOME="${TMPDIR}/.conan2"
-CONAN_LOGLEVEL ?= "status"
-CONAN_DEFAULT_PROFILE="${CONAN_HOME}/profiles/meta_build"
-CONAN_REMOTE_URL ?= ""
-CONAN_REMOTE_NAME ?= ""
-CONAN_PROFILE_BUILD_PATH ?= "${CONAN_HOME}/profiles/meta_build"
-CONAN_PROFILE_HOST_PATH ?= "${CONAN_HOME}/profiles/meta_host"
-CONAN_SETTINGS_COMPILER_CPPSTD ?= "gnu17"
-CONAN_SETTINGS_COMPILER_LIBCXX ?= "libstdc++11"
+# Conan references to install, without sources. Empty for recipes with a conanfile.
+CONAN_PKG ?= ""
+# Installation prefix of CONAN_PKG, apart from the packages of the image
+CONAN_PKG_PREFIX ?= "/usr/local"
+# Folder of the sources with the conanfile. CONAN_PKG generates its own.
+CONAN_CONANFILE_DIR ?= "${S}"
+# Versions and revisions of the dependencies (conan lock create). Used when it exists.
+# With CONAN_PKG, add it to SRC_URI as file://conan.lock.
+CONAN_LOCKFILE ?= "${@conan_default_lockfile(d)}"
+# Remotes for do_conan_fetch, as name=url pairs. CONAN_REMOTE_NAME and CONAN_REMOTE_URL
+# of earlier versions of this class come first.
+CONAN_REMOTES ?= "${@conan_legacy_remotes(d)} conancenter=https://center2.conan.io"
+# Configuration installed with conan config install before fetching
 CONAN_CONFIG_URL ?= ""
-CONAN_PROFILE_HOST_OPTIONS ?= "*/*:shared=True"
+# Value of conan install --build. "missing" builds the packages without a prebuilt binary
+# in the remotes, "*" builds all of them with the toolchain of Yocto.
 CONAN_BUILD_POLICY ?= "missing"
-CONAN_SETTINGS_BUILD_TYPE ?= "${@'Debug' if d.getVar('DEBUG_BUILD') == '1' else 'Release'}"
-CONAN_EXTRA_CFLAGS ?= "${TUNE_CCARGS}"
-CONAN_EXTRA_CXXFLAGS ?= "${TUNE_CCARGS}"
+# Options of the host profile, e.g. "*:shared=True"
+CONAN_OPTIONS ?= "${@d.getVar('CONAN_PROFILE_HOST_OPTIONS') or ('*:shared=True' if d.getVar('CONAN_PKG') else '')}"
+# Extra lines for the [conf] section of the host profile
 CONAN_EXTRA_CONFIG ?= ""
-CONAN_CONF_SOURCES_DOWNLOAD_CACHE ?= "${CONAN_HOME}/download_cache"
+# Dependencies provided by Yocto recipes instead of Conan, e.g. "zlib/1.3.1".
+# Add the recipes that provide them to DEPENDS.
+CONAN_PLATFORM_REQUIRES ?= ""
+# Build tools provided by native recipes instead of Conan, e.g. "cmake/3.31.6"
+CONAN_PLATFORM_TOOL_REQUIRES ?= ""
+# Parallel jobs to build each dependency
+CONAN_JOBS ?= "${@oe.utils.parallel_make(d) or oe.utils.cpu_count()}"
 
-export CONAN_HOME
-export CONAN_LOG_LEVEL="${CONAN_LOGLEVEL}"
-export CONAN_DEFAULT_PROFILE
+# Conan cache of the recipe, restored from the archive of do_conan_fetch
+CONAN_HOME = "${WORKDIR}/conan-home"
+CONAN_PROFILES_DIR = "${WORKDIR}/conan-profiles"
+# Output of conan install: generators, deployed packages and the dependency graph
+CONAN_OUTPUT_DIR = "${WORKDIR}/conan"
+CONAN_DL_DIR = "${DL_DIR}/conan"
 
-def map_yocto_arch_to_conan_arch(d, arch_var):
-    arch = d.getVar(arch_var)
-    ret = {"aarch64": "armv8",
-           "armv5e": "armv5el",
-           "core2-64": "x86_64",
-           "cortexa8hf-neon": "armv7hf",
-           "arm": "armv7hf",
-           "i586": "x86",
-           "i686": "x86",
-           "mips32r2": "mips",
-           "mips64": "mips64",
-           "ppc7400": "ppc32"
-           }.get(arch, arch)
-    bb.debug(1, f"INFO: Arch value '{arch}' from '{arch_var}' mapped to '{ret}'")
-    return ret
+def conan_default_lockfile(d):
+    if d.getVar("CONAN_PKG"):
+        return os.path.join(d.getVar("UNPACKDIR") or d.getVar("WORKDIR"), "conan.lock")
+    return os.path.join(d.getVar("S"), "conan.lock")
 
-def convert_flags_to_list(d, flags):
-    if not flags:
-        return "[]"
-    flag_list = flags.split()
-    quoted_flags = [f'\\"{flag}\\"' for flag in flag_list]
-    result = f'[{", ".join(quoted_flags)}]'
-    return str(result)
+def conan_legacy_remotes(d):
+    names = (d.getVar("CONAN_REMOTE_NAME") or "").split()
+    urls = (d.getVar("CONAN_REMOTE_URL") or "").split()
+    return " ".join("%s=%s" % remote for remote in zip(names, urls))
 
-def convert_list_to_lines(d, list_var):
-    if not list_var:
-        return ""
-    list_items = list_var.split()
-    result = "\n".join(list_items)
-    return str(result)
+def conan_profile_sections(d):
+    sections = ""
+    for section, var in (("options", "CONAN_OPTIONS"),
+                         ("platform_requires", "CONAN_PLATFORM_REQUIRES"),
+                         ("platform_tool_requires", "CONAN_PLATFORM_TOOL_REQUIRES")):
+        values = d.getVar(var).split()
+        if values:
+            sections += "[%s]\n%s\n" % (section, "\n".join(values))
+    return sections
 
-do_configure[network] = "1"
-conan_do_configure() {
-    bbnote "Creating Conan home directory: ${CONAN_HOME}"
-    mkdir -p "${CONAN_HOME}"
+# Host profile: the target of the recipe. Dependencies build with the CMake toolchain of
+# the recipe, and with the compilers and flags of the task environment for other build systems.
+def conan_recipe_host_profile(d):
+    lines = [
+        "# Conan host profile for %s (%s), generated by meta-conan" % (d.getVar("PN"), d.getVar("TARGET_SYS")),
+        conan_profile_settings(d),
+        "[conf]",
+        "tools.build:sysroot=%s" % d.getVar("RECIPE_SYSROOT"),
+        "tools.build.cross_building:cross_build=True",
+        "tools.build.cross_building:can_run=False",
+        'tools.cmake.cmaketoolchain:user_toolchain=["%s/toolchain.cmake"]' % d.getVar("WORKDIR"),
+        "tools.build:jobs=%s" % d.getVar("CONAN_JOBS"),
+        # The default deactivation scripts need printenv, which is not in HOSTTOOLS
+        "tools.env:deactivation_mode=function",
+    ]
+    lines += d.getVar("CONAN_EXTRA_CONFIG").split()
+    lines.append(conan_profile_sections(d))
+    return "\n".join(lines)
 
-    bbnote "Creating Conan configuration"
-    printf "core:non_interactive=1\n" > "${CONAN_HOME}/global.conf"
-    printf "core:default_build_profile=${CONAN_PROFILE_BUILD_PATH}\n" >> "${CONAN_HOME}/global.conf"
-    printf "core:default_profile=${CONAN_PROFILE_HOST_PATH}\n" >> "${CONAN_HOME}/global.conf"
-    printf "core.sources:download_cache=${CONAN_CONF_SOURCES_DOWNLOAD_CACHE}\n" >> "${CONAN_HOME}/global.conf"
+# Build profile: the machine running bitbake, for tools used at build time
+def conan_recipe_build_profile(d):
+    profile = conan_build_profile(d, "Conan build profile for the machine running bitbake")
+    profile = profile.replace("[buildenv]", "tools.build:jobs=%s\n[buildenv]" % d.getVar("CONAN_JOBS"))
+    tools = d.getVar("CONAN_PLATFORM_TOOL_REQUIRES").split()
+    if tools:
+        profile += "[platform_tool_requires]\n%s\n" % "\n".join(tools)
+    return profile
 
-    if [ -n "${CONAN_CONFIG_URL}" ]; then
-        bbnote "Installing Conan configuration from: ${CONAN_CONFIG_URL}"
-        conan config install "${CONAN_CONFIG_URL}"
-    else
-        bbnote "No Conan configuration URL provided, using Conan local cache."
-    fi
+CONAN_HOST_PROFILE = "${@conan_recipe_host_profile(d)}"
+CONAN_BUILD_PROFILE = "${@conan_recipe_build_profile(d)}"
 
-    echo "INFO: Configuring Conan remotes"
-    if [ -n "${CONAN_REMOTE_URL}" ]; then
-        urls_size=$( echo ${CONAN_REMOTE_URL} | wc -w )
-        names_size=$( echo ${CONAN_REMOTE_NAME} | wc -w )
-        bbdebug 1 "Conan remote URLs size: ${urls_size}"
-        bbdebug 1 "Conan remote names size: ${names_size}"
-        if [ "${urls_size}" -ne "${names_size}" ]; then
-            bbfatal "Number of CONAN_REMOTE_URL (${urls_size}) does not equal number of CONAN_REMOTE_NAME (${names_size}).\nPlease, use empty space as separator for both variables."
-            exit 1
-        fi
-        awk 'BEGIN{split("${CONAN_REMOTE_NAME}",a) split("${CONAN_REMOTE_URL}", b); for (i in a)
-            system("conan remote add --force --index=0 " a[i] " " b[i]) }'
-    else
-        bbnote "No Conan remotes provided (CONAN_REMOTE_URL), using Conan default remotes."
-    fi
-    cc_major=$(${CC} -dumpfullversion | cut -d'.' -f1)
-    cc_name=$(echo ${CC} | cut -d' ' -f1)
-    cxx_name=$(echo ${CXX} | cut -d' ' -f1)
-
-    bbnote "Generating build profile for ${CONAN_PROFILE_BUILD_PATH}"
-    conan profile detect -f --name="${CONAN_PROFILE_BUILD_PATH}"
-
-    bbnote "Generating host profile for ${CONAN_PROFILE_HOST_PATH}"
-    formatted_cflags="${@convert_flags_to_list(d, '${CONAN_EXTRA_CFLAGS}')}"
-    formatted_cxxflags="${@convert_flags_to_list(d, '${CONAN_EXTRA_CXXFLAGS}')}"
-    formatted_ldflags="${@convert_flags_to_list(d, '${LDFLAGS}')}"
-    cat > "${CONAN_PROFILE_HOST_PATH}" <<EOF
-[settings]
-os=Linux
-arch=${@map_yocto_arch_to_conan_arch(d, 'HOST_ARCH')}
-compiler=gcc
-compiler.version=${cc_major}
-compiler.libcxx=${CONAN_SETTINGS_COMPILER_LIBCXX}
-compiler.cppstd=${CONAN_SETTINGS_COMPILER_CPPSTD}
-build_type=${CONAN_SETTINGS_BUILD_TYPE}
-[options]
-${@convert_list_to_lines(d, '${CONAN_PROFILE_HOST_OPTIONS}')}
-[conf]
-tools.build:cxxflags=${formatted_cxxflags}
-tools.build:cflags=${formatted_cflags}
-tools.build:sysroot=${RECIPE_SYSROOT}
-tools.build:compiler_executables={'c': '${cc_name}', 'cpp': '${cxx_name}'}
-tools.build:compiler_executables={'c': '${cc_name}', 'cpp': '${cxx_name}'}
-tools.build:sharedlinkflags=${formatted_ldflags}
-${@convert_list_to_lines(d, '${CONAN_EXTRA_CONFIG}')}
-EOF
-
-    bbnote "Profile configuration:"
-    conan profile show -pr:h="${CONAN_PROFILE_HOST_PATH}" -pr:b="${CONAN_PROFILE_BUILD_PATH}"
-
-    for remote_name in ${CONAN_REMOTE_NAME}; do
-        echo "INFO: Logging in to remote '${remote_name}'"
-        remote_name_upper=$(echo "${remote_name}" | tr '[a-z]' '[A-Z]' | tr '-' '_')
-        if [ -z "${CONAN_LOGIN_USERNAME}" ]; then
-            bbfatal "No username provided for remote '${remote_name}'. Please set CONAN_LOGIN_USERNAME."
-            exit 1
-        fi
-        if [ -z "${CONAN_PASSWORD}" ]; then
-            bbfatal "No password provided for remote '${remote_name}'. Please set CONAN_PASSWORD_${remote_name_upper} or CONAN_PASSWORD."
-            exit 1
-        fi
-
-        bbnote "Logging in to remote '${remote_name}' as '${CONAN_LOGIN_USERNAME}'"
-        conan remote login -p "${CONAN_PASSWORD}" "${remote_name}" "${CONAN_LOGIN_USERNAME}"
-    done
+# Writes the profiles, the conanfile of CONAN_PKG, and the inputs that select the dependencies
+# without the paths of the build, which name the archive of do_conan_fetch.
+python conan_write_profiles() {
+    conan_check_profile_settings(d)
+    profiles = d.getVar("CONAN_PROFILES_DIR")
+    bb.utils.mkdirhier(profiles)
+    inputs = [conan_profile_settings(d), conan_profile_sections(d)]
+    inputs += [d.getVar(v) for v in ("CONAN_REMOTES", "CONAN_CONFIG_URL", "CONAN_BUILD_POLICY", "CONAN_EXTRA_CONFIG")]
+    files = {
+        os.path.join(profiles, "host"): d.getVar("CONAN_HOST_PROFILE"),
+        os.path.join(profiles, "build"): d.getVar("CONAN_BUILD_PROFILE"),
+        os.path.join(profiles, "inputs"): "\n".join(inputs) + "\n",
+    }
+    if d.getVar("CONAN_PKG"):
+        bb.utils.mkdirhier(d.getVar("CONAN_CONANFILE_DIR"))
+        files[os.path.join(d.getVar("CONAN_CONANFILE_DIR"), "conanfile.txt")] = \
+            "[requires]\n%s\n" % "\n".join(d.getVar("CONAN_PKG").split())
+    for path, content in files.items():
+        with open(path, "w") as f:
+            f.write(content)
 }
 
-do_compile[network] = "1"
-conan_do_compile() {
-    bbnote "Building package ${CONAN_PKG}"
-    conan install --update --requires=${CONAN_PKG} \
-        -pr:h="${CONAN_PROFILE_HOST_PATH}" \
-        -pr:b="${CONAN_PROFILE_BUILD_PATH}" \
-        --build=${CONAN_BUILD_POLICY}
+# Prints the archive of the dependencies, named after the conanfile, the lockfile, the profile
+# inputs and the compiler of the machine running bitbake, which builds the tools in the archive
+conan_archive_inputs() {
+	for f in ${CONAN_CONANFILE_DIR}/conanfile.py ${CONAN_CONANFILE_DIR}/conanfile.txt ${CONAN_LOCKFILE} ${CONAN_PROFILES_DIR}/inputs; do
+		if [ -f $f ]; then cat $f; fi
+	done
+	uname -m
+	gcc -dumpfullversion
+}
+
+conan_archive() {
+	id=$(conan_archive_inputs | sha256sum | cut -c1-16)
+	echo ${CONAN_DL_DIR}/${PN}-$id.tgz
+}
+
+conan_profile_args() {
+	echo -pr:h ${CONAN_PROFILES_DIR}/host -pr:b ${CONAN_PROFILES_DIR}/build
+	if [ -f ${CONAN_LOCKFILE} ]; then echo --lockfile=${CONAN_LOCKFILE}; fi
+}
+
+# Downloads the recipes and the sources of the dependencies, and the prebuilt binaries
+# that CONAN_BUILD_POLICY allows. Builds the tools for the machine running bitbake, because
+# some of them download binaries when they build, such as cmake from ConanCenter.
+do_conan_fetch() {
+	archive=$(conan_archive)
+	if [ -f $archive ]; then
+		bbnote "Conan dependencies already in $archive"
+		return
+	fi
+	if [ "${BB_NO_NETWORK}" = "1" ]; then
+		bbfatal "The Conan dependencies of ${PN} are not in ${CONAN_DL_DIR} and BB_NO_NETWORK is set"
+	fi
+	if [ ! -f ${CONAN_LOCKFILE} ]; then
+		bbwarn "${PN} has no Conan lockfile (${CONAN_LOCKFILE}). The versions of the dependencies depend on when they are fetched."
+	fi
+	# Conan authenticates with these variables when a remote needs it
+	if [ -n "${CONAN_LOGIN_USERNAME}" ]; then
+		export CONAN_LOGIN_USERNAME="${CONAN_LOGIN_USERNAME}" CONAN_PASSWORD="${CONAN_PASSWORD}"
+	fi
+	export CONAN_HOME=${WORKDIR}/conan-fetch-home
+	rm -rf $CONAN_HOME
+	conan remote remove "*"
+	if [ -n "${CONAN_CONFIG_URL}" ]; then
+		conan config install ${CONAN_CONFIG_URL}
+	fi
+	for remote in ${CONAN_REMOTES}; do
+		conan remote add --force ${remote%%=*} ${remote#*=}
+	done
+	conan graph info ${CONAN_CONANFILE_DIR} $(conan_profile_args) --build="${CONAN_BUILD_POLICY}" \
+		-c tools.build:download_source=True --format=json > ${WORKDIR}/conan-fetch-graph.json
+	conan list --graph=${WORKDIR}/conan-fetch-graph.json --graph-binaries=download --format=json > ${WORKDIR}/conan-fetch-binaries.json
+	for remote in $(python3 -c 'import json, sys; print(" ".join(r for r in json.load(open(sys.argv[1])) if r != "Local Cache"))' ${WORKDIR}/conan-fetch-binaries.json); do
+		conan download --list=${WORKDIR}/conan-fetch-binaries.json -r $remote
+	done
+	tools=$(python3 -c 'import json, sys; print(" ".join("--tool-requires=" + n["ref"] for n in json.load(open(sys.argv[1]))["graph"]["nodes"].values() if n["context"] == "build" and n["recipe"] != "Platform"))' ${WORKDIR}/conan-fetch-graph.json)
+	if [ -n "$tools" ]; then
+		conan install $tools $(conan_profile_args) --lockfile-partial --build="${CONAN_BUILD_POLICY}" \
+			--output-folder=${WORKDIR}/conan-fetch-tools
+	fi
+	conan list "*#*:*#*" --format=json > ${WORKDIR}/conan-fetch-cache.json
+	# conan cache save takes the compression from the extension
+	partial=${archive%.tgz}.partial.tgz
+	conan cache save --list=${WORKDIR}/conan-fetch-cache.json --file=$partial
+	if [ -n "${CONAN_CONFIG_URL}" ]; then
+		tar -czf ${archive%.tgz}.config.tgz -C $CONAN_HOME --exclude=./p .
+	fi
+	mv $partial $archive
+	rm -rf $CONAN_HOME
+}
+do_conan_fetch[network] = "1"
+do_conan_fetch[prefuncs] += "conan_write_profiles"
+do_conan_fetch[dirs] = "${CONAN_DL_DIR}"
+do_conan_fetch[vardepsexclude] += "CONAN_LOGIN_USERNAME CONAN_PASSWORD"
+addtask conan_fetch after do_patch do_prepare_recipe_sysroot
+
+# Builds the dependencies for the recipe. Generates the CMake toolchain and config files
+# for a conanfile, or deploys the packages of CONAN_PKG.
+do_conan_install() {
+	archive=$(conan_archive)
+	if [ ! -f $archive ]; then
+		bbfatal "$archive does not exist. Run do_conan_fetch of ${PN}."
+	fi
+	export CONAN_HOME=${CONAN_HOME}
+	if [ -f ${archive%.tgz}.config.tgz ]; then
+		tar -xzf ${archive%.tgz}.config.tgz -C ${CONAN_HOME}
+	fi
+	conan cache restore $archive
+	if [ -n "${CONAN_PKG}" ]; then
+		deploy="--deployer=full_deploy --deployer-folder=${CONAN_OUTPUT_DIR}/deploy"
+	fi
+	# The cache only has the binaries that do_conan_fetch selected, so the rest build from source
+	conan install ${CONAN_CONANFILE_DIR} $(conan_profile_args) --build=missing --no-remote \
+		--output-folder=${CONAN_OUTPUT_DIR} $deploy --format=json > ${CONAN_OUTPUT_DIR}/graph.json
+	if [ -n "${CONAN_PKG}" ]; then
+		touch ${WORKDIR}/conan-buildenv.sh
+		return
+	fi
+	toolchain=$(find ${CONAN_OUTPUT_DIR} -name conan_toolchain.cmake | head -n 1)
+	if [ -z "$toolchain" ]; then
+		bbfatal "conan install did not generate conan_toolchain.cmake. Add the CMakeDeps and CMakeToolchain generators to the conanfile."
+	fi
+	echo "include(\"$toolchain\")" > ${WORKDIR}/conan-toolchain.cmake
+	echo ". $(dirname $toolchain)/conanbuild.sh" > ${WORKDIR}/conan-buildenv.sh
+}
+do_conan_install[prefuncs] += "conan_write_profiles"
+do_conan_install[postfuncs] += "conan_check_licenses"
+do_conan_install[cleandirs] = "${CONAN_HOME} ${CONAN_OUTPUT_DIR}"
+do_conan_install[dirs] = "${CONAN_OUTPUT_DIR}"
+addtask conan_install after do_conan_fetch do_generate_toolchain_file before do_configure
+
+# Warns about licenses of the Conan dependencies that LICENSE does not list
+python conan_check_licenses() {
+    import json
+    import oe.license
+    with open(os.path.join(d.getVar("CONAN_OUTPUT_DIR"), "graph.json")) as f:
+        nodes = json.load(f)["graph"]["nodes"].values()
+    declared = oe.license.list_licenses(d.getVar("LICENSE"))
+    missing = {}
+    for node in nodes:
+        if node["recipe"] in ("Consumer", "Cli", "Platform") or node["context"] != "host":
+            continue
+        licenses = node.get("license") or []
+        if isinstance(licenses, str):
+            licenses = [licenses]
+        for lic in licenses:
+            if lic not in declared:
+                missing.setdefault(lic, []).append(node["ref"])
+    for lic, refs in missing.items():
+        bb.warn("%s: LICENSE does not list %s, the license of the Conan dependencies %s"
+                % (d.getVar("PN"), lic, ", ".join(refs)))
+}
+
+# Keeps the paths of the Conan cache out of the binaries. Packaging also takes the
+# sources of the dependencies from this map into the -src package.
+DEBUG_PREFIX_MAP:append = " -ffile-prefix-map=${CONAN_HOME}=${TARGET_DBGSRC_DIR}/conan"
+
+# The Conan toolchain chains the CMake toolchain of the recipe (user_toolchain in the host profile)
+EXTRA_OECMAKE:append = " -DCMAKE_TOOLCHAIN_FILE:FILEPATH=${WORKDIR}/conan-toolchain.cmake -DCMAKE_BUILD_TYPE=${CONAN_BUILD_TYPE}"
+
+# Build environment of the Conan tool requirements, such as their executables in PATH
+do_configure:prepend() {
+	. ${WORKDIR}/conan-buildenv.sh
+}
+do_compile:prepend() {
+	. ${WORKDIR}/conan-buildenv.sh
+}
+do_install:prepend() {
+	. ${WORKDIR}/conan-buildenv.sh
+}
+
+# Installs the executables and the shared libraries deployed by conan install
+conan_pkg_do_install() {
+	install -d ${D}${bindir} ${D}${libdir}
+	for info in $(find ${CONAN_OUTPUT_DIR}/deploy/full_deploy/host -name conaninfo.txt); do
+		pkg=$(dirname $info)
+		if [ -d $pkg/bin ]; then
+			cp -R --no-dereference --preserve=mode,links $pkg/bin/. ${D}${bindir}/
+		fi
+		if [ -d $pkg/lib ]; then
+			# The unversioned symbolic links are only for linking
+			find $pkg/lib -maxdepth 1 \( -name '*.so.*' -o -name '*.so' ! -type l \) \
+				-exec cp -R --no-dereference --preserve=mode,links {} ${D}${libdir}/ \;
+		fi
+	done
+	if [ -n "$(ls ${D}${libdir})" ] && [ "${prefix}" != "/usr" ]; then
+		install -d ${D}${sysconfdir}/ld.so.conf.d
+		echo ${libdir} > ${D}${sysconfdir}/ld.so.conf.d/${PN}.conf
+	fi
+	rmdir --ignore-fail-on-non-empty ${D}${bindir} ${D}${libdir}
 }
 
 conan_do_install() {
-    # TODO: Move to Conan runtime_deploy after having it fixed and copying symlinks
-    conan install -nr --requires=${CONAN_PKG} \
-        -pr:h="${CONAN_PROFILE_HOST_PATH}" \
-        -pr:b="${CONAN_PROFILE_BUILD_PATH}" \
-        --deployer=full_deploy \
-        --deployer-folder=${S}/deploy
-
-    if [ -n "$(find ${S}/deploy -name '*.so*')" ]; then
-        install -d ${D}${libdir}
-        find ${S}/deploy -name '*.so*' -exec mv {} ${D}${libdir}/ \;
-    fi
-
-    if [ -n "$(find ${S}/deploy -type d -name 'bin')" ]; then
-        install -d ${D}${bindir}
-        for bin in $(find ${S}/deploy -type d -name 'bin'); do
-            mv ${bin}/* ${D}${bindir}/
-        done
-    fi
-
-    install -d ${D}/etc/ld.so.conf.d
-    printf "${prefix}/lib\n" > ${D}/etc/ld.so.conf.d/conan.conf
+	if [ -n "${CONAN_PKG}" ]; then
+		conan_pkg_do_install
+	else
+		cmake_do_install
+	fi
 }
 
-conan_do_clean() {
-    if [ "${CLEAN_CONAN_CACHE}" = "1" ]; then
-        bbnote "Cleaning Conan cache..."
-        conan cache clean
-    fi
-}
+EXPORT_FUNCTIONS do_install
 
-FILES:${PN} += "${prefix}/lib/* ${prefix}/bin/*"
-EXPORT_FUNCTIONS do_configure do_compile do_install do_clean
+python () {
+    if len((d.getVar("CONAN_REMOTE_NAME") or "").split()) != len((d.getVar("CONAN_REMOTE_URL") or "").split()):
+        raise bb.parse.SkipRecipe("CONAN_REMOTE_NAME and CONAN_REMOTE_URL must have the same number of remotes")
+    if d.getVar("CONAN_PKG"):
+        d.setVar("CONAN_CONANFILE_DIR", "${WORKDIR}/conan-pkg")
+        # S equal to WORKDIR would keep pseudo out of the whole WORKDIR
+        d.setVar("S", "${CONAN_CONANFILE_DIR}")
+        d.prependVarFlag("do_unpack", "dirs", "${S} ")
+        d.setVar("prefix", "${CONAN_PKG_PREFIX}")
+        d.setVarFlag("do_configure", "noexec", "1")
+        d.setVarFlag("do_compile", "noexec", "1")
+        # Conan packages often ship unversioned shared libraries, which the executables load
+        d.setVar("FILES_SOLIBSDEV", "")
+        d.appendVar("FILES:" + d.getVar("PN"), " ${libdir}/*.so")
+        d.appendVar("INSANE_SKIP:" + d.getVar("PN"), " dev-so")
+}
