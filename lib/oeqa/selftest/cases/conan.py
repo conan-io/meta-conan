@@ -6,6 +6,10 @@ import tempfile
 from oeqa.selftest.case import OESelftestTestCase
 from oeqa.utils.commands import bitbake, get_bb_var, runCmd
 
+LAYER = os.path.abspath(os.path.join(os.path.dirname(__file__), *[os.pardir] * 4))
+# Recipe of examples/recipe, which builds against Conan dependencies
+EXAMPLE_RECIPE = f'BBFILES += "{LAYER}/examples/recipe/*.bb"'
+
 # Machines used to validate the generated SDK profiles, with the expected Conan arch
 MACHINES = {
     "qemux86-64": "x86_64",
@@ -32,7 +36,9 @@ class ConanTests(OESelftestTestCase):
         cls.conan_env = dict(os.environ, PATH=f"{sysroot}/usr/bin/python3-native:{sysroot}/usr/bin:{os.environ['PATH']}")
 
     def conan(self, args, **env):
-        return runCmd(f"conan {args}", env=dict(self.conan_env, **env), stderr=subprocess.PIPE).output
+        result = runCmd(f"conan {args}", env=dict(self.conan_env, **env), stderr=subprocess.PIPE, ignore_status=True)
+        self.assertEqual(result.status, 0, f"conan {args} failed:\n{result.output}\n{result.error}")
+        return result.output
 
     def test_parse_without_warnings(self):
         output = bitbake("-p").output
@@ -88,3 +94,51 @@ class ConanTests(OESelftestTestCase):
     def test_sdk_dependencies(self):
         self.write_config('MACHINE = "qemuarm64"\nIMAGE_CLASSES += "conan-sdk"')
         bitbake("core-image-minimal -c populate_sdk -n")
+
+    def test_recipe_profiles(self):
+        # test_sdk_profiles covers the arch mapping of every machine
+        with tempfile.TemporaryDirectory() as tmp:
+            for machine, arch in (("qemux86-64", "x86_64"), ("qemuarm64", "armv8")):
+                with self.subTest(machine=machine):
+                    self.write_config(f'MACHINE = "{machine}"\n{EXAMPLE_RECIPE}\n'
+                                      'CONAN_PLATFORM_REQUIRES:pn-conan-example = "zlib/1.3.1"\n'
+                                      'CONAN_PLATFORM_TOOL_REQUIRES:pn-conan-example = "cmake/3.31.6"')
+                    for name, var in (("host", "CONAN_HOST_PROFILE"), ("build", "CONAN_BUILD_PROFILE")):
+                        with open(f"{tmp}/{name}", "w") as f:
+                            f.write(getvar(var, "conan-example") + "\n")
+                    profile = json.loads(self.conan(f"profile show -pr:h {tmp}/host -pr:b {tmp}/build --format=json",
+                                                    CONAN_HOME=f"{tmp}/conan-home"))
+                    host, build = profile["host"], profile["build"]
+                    sysroot = host["conf"].get("tools.build:sysroot")
+                    workdir = os.path.dirname(sysroot)
+                    self.assertEqual(host["settings"].get("arch"), arch)
+                    self.assertTrue(sysroot.endswith("/conan-example/1.0/recipe-sysroot"), sysroot)
+                    self.assertEqual(host["conf"].get("tools.cmake.cmaketoolchain:user_toolchain"), [f"{workdir}/toolchain.cmake"])
+                    self.assertEqual(host["platform_requires"], ["zlib/1.3.1"])
+                    self.assertEqual(build["platform_tool_requires"], ["cmake/3.31.6"])
+                    self.assertEqual(build["settings"].get("compiler"), "gcc")
+                    self.assertIn("CC=!", build["build_env"].replace(" ", ""))
+
+    def test_pkg_build(self):
+        # A recipe in the format of earlier versions of conan.bbclass
+        recipes = os.path.join(self.builddir, "conan-test-recipes")
+        os.makedirs(recipes, exist_ok=True)
+        with open(os.path.join(recipes, "conan-zlib_1.3.1.bb"), "w") as f:
+            f.write('inherit conan\nLICENSE = "Zlib"\nCONAN_PKG = "zlib/1.3.1"\n'
+                    'CONAN_REMOTE_NAME = "mirror"\nCONAN_REMOTE_URL = "https://center2.conan.io"\n')
+        self.write_config(f'BBFILES += "{recipes}/*.bb"')
+        self.assertIn("*:shared=True", getvar("CONAN_HOST_PROFILE", "conan-zlib"))
+        self.assertEqual(getvar("CONAN_REMOTES", "conan-zlib").split(),
+                         ["mirror=https://center2.conan.io", "conancenter=https://center2.conan.io"])
+        output = bitbake("conan-zlib").output
+        files = runCmd("oe-pkgdata-util list-pkg-files conan-zlib").output
+        self.assertIn("/usr/local/lib/libz.so.1", files)
+        self.assertIn("/etc/ld.so.conf.d/conan-zlib.conf", files)
+        self.assertNotIn("LICENSE does not list", output)
+
+    def test_recipe_build(self):
+        # The recipe runs the application with QEMU user mode emulation
+        self.write_config(EXAMPLE_RECIPE)
+        output = bitbake("conan-example").output
+        self.assertIn("conan-example OK", output)
+        self.assertNotIn("LICENSE does not list", output)
