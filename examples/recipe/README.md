@@ -4,7 +4,7 @@ A bitbake recipe for a small C++ application whose sources declare their depende
 
 | Dependency | Comes from | Runs on |
 |---|---|---|
-| `fmt`, `flatbuffers` | Conan, built from source for the machine of the recipe | The device |
+| `fmt`, `flatbuffers` | Conan, built from source for the device | The device |
 | `flatc` (flatbuffers compiler) | Conan tool requirement, built from source for the build machine | The build machine, at build time |
 | `zlib` | The zlib recipe of Yocto, in `DEPENDS` | The device |
 
@@ -36,8 +36,8 @@ inherit cmake conan
 
 `conan.bbclass` adds two tasks before `do_configure`:
 
-- `do_conan_fetch` downloads the Conan recipes and the sources of the dependencies, pinned by [conan.lock](conan-example/conan.lock), and saves them in `DL_DIR/conan`. It is the only task that accesses the network, and it does nothing when the archive is already there.
-- `do_conan_install` restores the archive in a Conan cache inside `WORKDIR`, builds the dependencies without a prebuilt binary, here all of them, from source with the toolchain and the sysroot of the recipe, and generates the CMake toolchain and config files.
+- `do_conan_fetch` downloads the Conan recipes and the sources of the dependencies, pinned by [conan.lock](conan-example/conan.lock), and saves them in `DL_DIR/conan` together with `flatc`, which it builds for the build machine. It is the only task that accesses the network, and it does nothing when the archive is already there.
+- `do_conan_install` restores the archive in a Conan cache inside `WORKDIR`, builds `fmt` and `flatbuffers` from source with the toolchain and the sysroot of the recipe, and generates the CMake toolchain and config files.
 
 `do_configure` then runs CMake with the Conan toolchain, which chains the toolchain of the recipe. CMake finds the Conan packages and the zlib of the recipe sysroot with plain `find_package()` calls.
 

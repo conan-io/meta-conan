@@ -74,7 +74,7 @@ The integration is tested with GCC toolchains and CMake projects.
 
 ## Using Conan in a recipe
 
-**Use case:** *Laura's app is ready for release, and Marcos has to put it in the production image. He writes a short recipe that inherits `conan` and uses her conanfile as it is. The build works offline, takes openssl from Yocto and checks the licenses, like any other recipe.*
+**Use case:** *Laura's app is ready for release, and Marcos has to put it in the production image. He writes a short recipe that inherits `conan` and uses her conanfile as it is. The build works offline, takes zlib from Yocto and checks the licenses, like any other recipe.*
 
 Inherit `conan` in a CMake recipe whose sources have a `conanfile.txt` or `conanfile.py` with the `CMakeDeps` and `CMakeToolchain` generators. `conan.bbclass` also inherits `cmake`.
 
@@ -85,7 +85,7 @@ DEPENDS = "zlib"
 inherit cmake conan
 ```
 
-`do_conan_fetch` downloads the Conan recipes and the sources of the dependencies into `DL_DIR`. It also builds the tool requirements for the machine running bitbake, because some of them download binaries when they build. It is the only task that accesses the network. It also downloads the prebuilt binaries of the remotes that match the host profile. `do_conan_install` builds the other dependencies from source with the toolchain and the sysroot of the recipe, without network access. CMake then finds both the Conan packages and the libraries of the recipe sysroot with `find_package()`.
+`do_conan_fetch` downloads the Conan recipes, the sources of the dependencies and the prebuilt binaries of the remotes that match the host profile into `DL_DIR`. It also builds the tool requirements for the machine running bitbake, because some of them download binaries when they build. It is the only task that accesses the network. `do_conan_install` builds the other dependencies from source with the toolchain and the sysroot of the recipe, without network access. CMake then finds both the Conan packages and the libraries of the recipe sysroot with `find_package()`.
 
 [examples/recipe](examples/recipe) is a complete example.
 
@@ -106,7 +106,7 @@ inherit conan
 
 Add the recipe to `IMAGE_INSTALL` to install the package into an image. [examples/deploy](examples/deploy) is a complete example, which also uses the openssl of Yocto instead of the one of Conan.
 
-This is the recipe format of earlier versions of `conan.bbclass`, and it keeps their variables: `CONAN_REMOTE_NAME`, `CONAN_REMOTE_URL`, `CONAN_CONFIG_URL`, `CONAN_PROFILE_HOST_OPTIONS`, `CONAN_BUILD_POLICY`, `CONAN_EXTRA_CONFIG`, `CONAN_SETTINGS_BUILD_TYPE`, `CONAN_SETTINGS_COMPILER_CPPSTD`, `CONAN_SETTINGS_COMPILER_LIBCXX`, `CONAN_LOGIN_USERNAME` and `CONAN_PASSWORD`. Compared with them:
+Recipes written for earlier versions of `conan.bbclass` keep working. Compared with them:
 
 - The network access moves from `do_configure` and `do_compile` to `do_conan_fetch`, so builds without network work once the downloads are in `DL_DIR`.
 - The tools for the build machine build from source, even with prebuilt binaries in your remotes. Their package IDs include `user.meta_conan:context`, which keeps them apart from the packages of a device with the same architecture and compiler as the build machine.
@@ -114,7 +114,7 @@ This is the recipe format of earlier versions of `conan.bbclass`, and it keeps t
 - The `ld.so.conf.d` file is named after the recipe, so several recipes can be installed into the same image.
 - The class no longer sets `PV` and `LICENSE`. They come from the recipe, as for any other recipe.
 
-The earlier class remains in the [conan2/scarthgap](https://github.com/conan-io/meta-conan/tree/conan2/scarthgap) branch.
+The earlier version of `conan.bbclass` remains in the [conan2/scarthgap](https://github.com/conan-io/meta-conan/tree/conan2/scarthgap) branch.
 
 ## Variables
 

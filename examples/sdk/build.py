@@ -38,9 +38,7 @@ def main():
     env_setup = next(sdk.glob("environment-setup-*"))
 
     os.chdir(EXAMPLE)
-    # flatbuffers is always built from source so that flatc also exercises the build profile
-    run('conan install . -pr:h "$CONAN_YOCTO_HOST_PROFILE" -pr:b "$CONAN_YOCTO_BUILD_PROFILE" '
-        '--build=missing --build="flatbuffers/*"', env_setup)
+    run('conan install . -pr:h "$CONAN_YOCTO_HOST_PROFILE" -pr:b "$CONAN_YOCTO_BUILD_PROFILE" --build=missing', env_setup)
     run("cmake --preset conan-release", env_setup)
     run("cmake --build --preset conan-release", env_setup)
     output = run('qemu-$OECORE_TARGET_ARCH -L "$OECORE_TARGET_SYSROOT" build/Release/sdk_app', env_setup)

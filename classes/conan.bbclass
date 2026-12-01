@@ -107,8 +107,8 @@ def conan_recipe_host_profile(d):
 
 # Build profile: the machine running bitbake, for tools used at build time
 def conan_recipe_build_profile(d):
-    profile = conan_build_profile(d, "Conan build profile for the machine running bitbake")
-    profile = profile.replace("[buildenv]", "tools.build:jobs=%s\n[buildenv]" % d.getVar("CONAN_JOBS"))
+    profile = conan_build_profile(d, "Conan build profile for the machine running bitbake",
+                                  ["tools.build:jobs=%s" % d.getVar("CONAN_JOBS")])
     tools = d.getVar("CONAN_PLATFORM_TOOL_REQUIRES").split()
     if tools:
         profile += "[platform_tool_requires]\n%s\n" % "\n".join(tools)
@@ -139,7 +139,7 @@ python conan_write_profiles() {
             f.write(content)
 }
 
-# Prints the archive of the dependencies, named after the conanfile, the lockfile, the profile
+# Everything that changes the contents of the archive: the conanfile, the lockfile, the profile
 # inputs and the compiler of the machine running bitbake, which builds the tools in the archive
 conan_archive_inputs() {
 	for f in ${CONAN_CONANFILE_DIR}/conanfile.py ${CONAN_CONANFILE_DIR}/conanfile.txt ${CONAN_LOCKFILE} ${CONAN_PROFILES_DIR}/inputs; do
@@ -149,6 +149,7 @@ conan_archive_inputs() {
 	gcc -dumpfullversion
 }
 
+# Prints the archive of the dependencies in DL_DIR
 conan_archive() {
 	id=$(conan_archive_inputs | sha256sum | cut -c1-16)
 	echo ${CONAN_DL_DIR}/${PN}-$id.tgz
@@ -190,9 +191,11 @@ do_conan_fetch() {
 	conan graph info ${CONAN_CONANFILE_DIR} $(conan_profile_args) --build="${CONAN_BUILD_POLICY}" \
 		-c tools.build:download_source=True --format=json > ${WORKDIR}/conan-fetch-graph.json
 	conan list --graph=${WORKDIR}/conan-fetch-graph.json --graph-binaries=download --format=json > ${WORKDIR}/conan-fetch-binaries.json
+	# The list groups the binaries by remote, and conan download takes one remote at a time
 	for remote in $(python3 -c 'import json, sys; print(" ".join(r for r in json.load(open(sys.argv[1])) if r != "Local Cache"))' ${WORKDIR}/conan-fetch-binaries.json); do
 		conan download --list=${WORKDIR}/conan-fetch-binaries.json -r $remote
 	done
+	# Every package of the build context: the tool requirements and their dependencies
 	tools=$(python3 -c 'import json, sys; print(" ".join("--tool-requires=" + n["ref"] for n in json.load(open(sys.argv[1]))["graph"]["nodes"].values() if n["context"] == "build" and n["recipe"] != "Platform"))' ${WORKDIR}/conan-fetch-graph.json)
 	if [ -n "$tools" ]; then
 		conan install $tools $(conan_profile_args) --lockfile-partial --build="${CONAN_BUILD_POLICY}" \

@@ -24,7 +24,7 @@ To use your own build instead, add meta-conan to it and the contents of [local.c
 
 ## The recipe
 
-[conan-mosquitto_2.0.18.bb](conan-mosquitto_2.0.18.bb) has the format of the recipes of earlier versions of `conan.bbclass`, plus the openssl of Yocto and a lockfile:
+[conan-mosquitto_2.0.18.bb](conan-mosquitto_2.0.18.bb) uses the openssl of Yocto and a lockfile:
 
 ```
 LICENSE = "EPL-2.0 & MIT"
