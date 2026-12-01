@@ -1,0 +1,12 @@
+{
+    "version": "0.5",
+    "requires": [
+        "fmt/12.2.1#f6d8f38599598cc17bcce0f19b697e63%1795437675.241",
+        "flatbuffers/25.12.19#071c47a360801bf3ee2aaa81262c5040%1779873584.15"
+    ],
+    "build_requires": [
+        "flatbuffers/25.12.19#071c47a360801bf3ee2aaa81262c5040%1779873584.15"
+    ],
+    "python_requires": [],
+    "config_requires": []
+}
