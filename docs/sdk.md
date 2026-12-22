@@ -6,6 +6,8 @@
 
 **Solution:** the SDK provides the toolchain, the device sysroot and the Conan profiles. You use the usual Conan and CMake commands.
 
+![The image builder enables conan-sdk in local.conf inside bitbake and builds the SDK installer with populate_sdk. The app developer installs the SDK on their own machine, outside bitbake, and cross-compiles the project with the Conan client and the host and build profiles to get a binary for the device. Dependencies come from the Conan remote.](sdk_diagram.webp)
+
 ## Who and where
 
 | Step | Who | Where |
