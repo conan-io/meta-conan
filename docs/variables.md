@@ -35,7 +35,7 @@ Defined in `conan.bbclass`. `do_conan_install` warns when a Conan dependency has
 | `CONAN_BUILD_POLICY` | `missing`. Value of `conan install --build`. A prebuilt binary matches when the settings and options match, even if it was not built with Yocto. Set `*` to build every package with the toolchain of Yocto |
 | `CONAN_OPTIONS` | `*:shared=True` with `CONAN_PKG`, otherwise empty. `CONAN_PROFILE_HOST_OPTIONS` sets it too |
 | `CONAN_EXTRA_CONFIG` | Empty. Extra lines for the `[conf]` section of the host profile |
-| `CONAN_PLATFORM_REQUIRES` | Empty. Conan references that Yocto recipes provide instead of Conan, e.g. `zlib/1.3.1`. Add those recipes to `DEPENDS` |
+| `CONAN_PLATFORM_REQUIRES` | Empty. Conan references that bitbake recipes provide instead of Conan, e.g. `zlib/1.3.1`. Add those bitbake recipes to `DEPENDS` |
 | `CONAN_PLATFORM_TOOL_REQUIRES` | Empty. The same for build tools, e.g. `cmake/3.31.6` |
 | `CONAN_JOBS` | The jobs of `PARALLEL_MAKE` |
 
