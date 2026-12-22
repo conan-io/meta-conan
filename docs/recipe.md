@@ -6,6 +6,8 @@
 
 **Solution:** inherit `conan` in the recipe of the app. Conan provides the dependencies of the conanfile within the Yocto build, and the recipe packages the app like any other.
 
+![Inside bitbake, the conan.bbclass tasks run in order: do_conan_fetch, do_conan_install and do_configure. Only do_conan_fetch accesses the network, where it gets the dependencies and prebuilt binaries from the Conan remote. Your layer provides conan-example.bb, conanfile.txt and conan.lock, and the Yocto layers provide zlib. The build process produces a Linux image with the app.](recipe_diagram.webp)
+
 ## Who and where
 
 The image builder, inside bitbake.

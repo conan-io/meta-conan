@@ -6,6 +6,8 @@
 
 **Solution:** set `CONAN_PKG` to its reference in a recipe without sources. The package and its dependencies end up in the image.
 
+![Inside bitbake, a recipe in your layer sets CONAN_PKG to conan-mosquitto, and conan.bbclass from the meta-conan layer gets the package and its dependencies from the Conan remote, while the Yocto layers provide openssl. The build process produces a Linux image with the executables in /usr/local/bin, the shared libraries in /usr/local/lib and a linker file in /etc/ld.so.conf.d.](image_diagram.webp)
+
 ## Who and where
 
 The image builder, inside bitbake.
