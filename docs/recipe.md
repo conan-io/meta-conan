@@ -48,7 +48,7 @@ The image builder, inside bitbake.
 
 Your app, built from your existing conanfile, is packaged by the bitbake recipe like any other app and can go into an image.
 
-You do not write a bitbake recipe for each Conan dependency. Most Conan recipes build static libraries by default, so the Conan dependencies are linked into the application and only the application goes into the image. The libraries from Yocto, such as zlib, are shared as usual, and bitbake adds their packages to the runtime dependencies of the application. `do_install` installs what the CMake project installs, so the shared libraries of Conan dependencies do not reach the image unless the CMake project installs them.
+You do not write a bitbake recipe for each Conan dependency. Most Conan recipes build static libraries by default, so the Conan dependencies are linked into the application. When a Conan dependency is shared, for example with `CONAN_OPTIONS = "fmt/*:shared=True"`, `do_install` also installs its shared library and those of its dependencies into `CONAN_RUNTIME_LIBDIR`, and the application finds them through its RPATH. These libraries are private to the application, so other recipes do not depend on them. The libraries from Yocto, such as zlib, are shared as usual, and bitbake adds their packages to the runtime dependencies of the application.
 
 ## How it works
 
@@ -88,7 +88,7 @@ The recipe uses `${S}/conan.lock` when it exists, so add `file://conan.lock` to 
 
 ## Licenses
 
-`LICENSE` must list the app and the Conan dependencies it links statically. `do_conan_install` warns when a Conan dependency has a license that `LICENSE` does not list.
+`LICENSE` must list the app and the Conan dependencies it links statically or installs as shared libraries. `do_conan_install` warns when a Conan dependency has a license that `LICENSE` does not list.
 
 ## Remotes and authentication
 
@@ -104,6 +104,7 @@ The class keeps the paths of the Conan cache out of the binaries. The sources of
 - **"The Conan dependencies of ... are not in ... and BB_NO_NETWORK is set".** Run `do_conan_fetch` with network access first.
 - **"LICENSE does not list ...".** Add the license of that Conan dependency to `LICENSE`.
 - **The recipe is skipped at parse time.** `CONAN_REMOTE_NAME` and `CONAN_REMOTE_URL` must have the same number of entries.
+- **A shared Conan library is installed twice.** The class installs the shared libraries of the Conan dependencies into `CONAN_RUNTIME_LIBDIR`. Remove the rules of the CMake project that install them too.
 
 ## Example
 
