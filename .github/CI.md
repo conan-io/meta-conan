@@ -2,7 +2,7 @@
 
 | Workflow | When | What |
 |---|---|---|
-| [yocto-validation.yml](workflows/yocto-validation.yml) | Every push and pull request, and weekly | On every supported release, runs `yocto-check-layer` and the meta-conan tests with `oe-selftest` |
+| [yocto-validation.yml](workflows/yocto-validation.yml) | Weekly, on demand, and on pushes to main that change the classes, recipes, configuration, tests or the CI of the layer. Documentation changes do not run it | On every supported release, runs `yocto-check-layer` and the meta-conan tests with `oe-selftest` |
 | [examples.yml](workflows/examples.yml) | Weekly and on demand | Runs every example of [examples](../examples) on Wrynose |
 
 The workflows run the same commands as a developer would. Each release is set up the way its quick build guide describes ([Scarthgap](https://docs.yoctoproject.org/scarthgap/brief-yoctoprojectqs/index.html), [Wrynose](https://docs.yoctoproject.org/wrynose/brief-yoctoprojectqs/index.html)), with the Yocto Project sstate mirror enabled. [actions/prepare-yocto-host](actions/prepare-yocto-host/action.yml) installs the host packages.

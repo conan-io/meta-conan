@@ -2,11 +2,19 @@ name: Yocto Layer Validation
 
 on:
   push:
-    paths-ignore:
-      - '**.md'
-  pull_request:
-    paths-ignore:
-      - '**.md'
+    branches: [main]
+    paths:
+      - 'classes/**'
+      - 'conf/**'
+      - 'lib/**'
+      - 'recipes-*/**'
+      # Built by the tests of conan.bbclass
+      - 'examples/recipe/*.bb'
+      - 'examples/recipe/conan-example/**'
+      - '.github/actions/**'
+      - '.github/workflows/yocto-validation.yml'
+      # Must stay last: a pattern after it would include the files again
+      - '!**.md'
   workflow_dispatch:
   schedule:
     # Weekly, to catch breakage introduced by new LTS point releases
