@@ -2,9 +2,9 @@
 
 ## Problem and solution
 
-**Problem:** your app must be built as part of the image: offline, reusing libraries from Yocto (such as zlib), and with license checks like any other recipe. Its sources already declare their dependencies in a conanfile.
+**Problem:** your app must be built as part of the image: offline, reusing libraries from Yocto (such as zlib), and with license checks like any other bitbake recipe. Its sources already declare their dependencies in a conanfile.
 
-**Solution:** inherit `conan` in the recipe of the app. Conan provides the dependencies of the conanfile within the Yocto build, and the recipe packages the app like any other.
+**Solution:** inherit `conan` in the bitbake recipe of the app. Conan provides the dependencies of the conanfile within the Yocto build, and the bitbake recipe packages the app like any other.
 
 ## Who and where
 
@@ -17,7 +17,7 @@ The image builder, inside bitbake.
 
 ## Steps
 
-1. Write a recipe for your CMake project that inherits `conan`, in a layer of your build, for example `conan-example_1.0.bb`. `conan.bbclass` inherits `cmake` too, so listing it, as here, is optional:
+1. Write a bitbake recipe for your CMake project that inherits `conan`, in a layer of your build, for example `conan-example_1.0.bb`. `conan.bbclass` inherits `cmake` too, so listing it, as here, is optional:
 
    ```
    LICENSE = "MIT & Apache-2.0"
@@ -46,7 +46,9 @@ The image builder, inside bitbake.
 
 ## Result
 
-Your app, built from your existing conanfile, is packaged by the recipe like any other app and can go into an image.
+Your app, built from your existing conanfile, is packaged by the bitbake recipe like any other app and can go into an image.
+
+You do not write a bitbake recipe for each Conan dependency. Most Conan recipes build static libraries by default, so the Conan dependencies are linked into the application and only the application goes into the image. The libraries from Yocto, such as zlib, are shared as usual, and bitbake adds their packages to the runtime dependencies of the application. `do_install` installs what the CMake project installs, so the shared libraries of Conan dependencies do not reach the image unless the CMake project installs them.
 
 ## How it works
 
@@ -61,8 +63,8 @@ Your app, built from your existing conanfile, is packaged by the recipe like any
 
 **`do_conan_install`** works without network access.
 
-- It restores the archive in a Conan cache inside `WORKDIR`. Each recipe has its own cache.
-- It builds the dependencies without a prebuilt binary from source, with the toolchain and the sysroot of the recipe.
+- It restores the archive in a Conan cache inside `WORKDIR`. Each bitbake recipe has its own cache.
+- It builds the dependencies without a prebuilt binary from source, with the toolchain and the sysroot of the bitbake recipe.
 - It generates the CMake toolchain and config files.
 
 `do_configure` then runs CMake with the Conan toolchain, which chains the CMake toolchain of the recipe. CMake finds both the Conan packages and the libraries of the recipe sysroot with `find_package()`.

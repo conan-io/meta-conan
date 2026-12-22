@@ -8,6 +8,8 @@ A Yocto layer that brings the [Conan](https://conan.io) C/C++ package manager to
 
 The layer offers three ways to use Conan. Find your problem, then follow the guide.
 
+The documentation says *bitbake recipe* for the `.bb` files that build the components of a Yocto image, and *Conan recipe* for the `conanfile.py` files that tell Conan how to build a package.
+
 ### Cross-compile your app on your own machine
 
 **Problem:** your app declares its dependencies in a conanfile and you want to cross-compile it for the device, without learning Yocto.
@@ -26,9 +28,9 @@ Guide: [Cross-compile with the SDK](docs/sdk.md)
 
 ### Build your app as part of the image
 
-**Problem:** your app must be built by bitbake: offline, reusing Yocto libraries such as zlib, with license checks like any other recipe.
+**Problem:** your app must be built by bitbake: offline, reusing Yocto libraries such as zlib, with license checks like any other bitbake recipe.
 
-**Solution:** inherit `conan` in the recipe. Conan provides the dependencies declared in your conanfile within the Yocto build.
+**Solution:** inherit `conan` in the bitbake recipe of your app. Conan provides the dependencies declared in your conanfile within the Yocto build.
 
 ```
 inherit cmake conan
@@ -38,9 +40,9 @@ Guide: [Build your app in a Yocto recipe](docs/recipe.md)
 
 ### Install a published Conan package into the image
 
-**Problem:** a package is already in a Conan remote and you want it in the image, without writing a recipe that builds it.
+**Problem:** a package is already in a Conan remote and you want it in the image, without writing a bitbake recipe for it and for each of its dependencies.
 
-**Solution:** set its reference in a recipe without sources. The package and its dependencies are installed.
+**Solution:** set its reference in a single bitbake recipe without sources. The package and all its Conan dependencies are installed.
 
 ```
 CONAN_PKG = "mosquitto/2.0.18"
