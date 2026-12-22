@@ -21,7 +21,7 @@ inherit cmake conan qemu
 python do_run_example() {
     import subprocess
     sysroot = d.getVar("RECIPE_SYSROOT")
-    libdirs = [sysroot + d.getVar("libdir"), sysroot + d.getVar("base_libdir")]
+    libdirs = [d.expand("${D}${CONAN_RUNTIME_LIBDIR}"), sysroot + d.getVar("libdir"), sysroot + d.getVar("base_libdir")]
     cmd = qemu_wrapper_cmdline(d, sysroot, libdirs) + " " + d.expand("${D}${bindir}/conan-example")
     output = subprocess.run(cmd, shell=True, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             env={"PATH": d.getVar("PATH")}).stdout

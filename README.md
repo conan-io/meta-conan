@@ -125,6 +125,7 @@ The host profile uses the same settings as the SDK, so the variables of the SDK 
 | `CONAN_PKG` | Empty. Conan references to install without sources |
 | `CONAN_PKG_PREFIX` | `/usr/local`. Installation prefix of `CONAN_PKG` |
 | `CONAN_CONANFILE_DIR` | `${S}` |
+| `CONAN_RUNTIME_LIBDIR` | `${libdir}/${BPN}`. Installation folder of the shared libraries of the Conan dependencies of a recipe with a conanfile |
 | `CONAN_LOCKFILE` | `${S}/conan.lock`, or the `conan.lock` of `SRC_URI` with `CONAN_PKG`. Recommended, so that every build gets the same dependencies. With `CONAN_PKG`, add it to `SRC_URI` as `file://conan.lock` |
 | `CONAN_REMOTES` | `conancenter=https://center2.conan.io`, after the remotes of `CONAN_REMOTE_NAME` and `CONAN_REMOTE_URL` |
 | `CONAN_CONFIG_URL` | Empty. Configuration installed with `conan config install` before fetching |

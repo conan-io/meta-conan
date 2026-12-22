@@ -9,6 +9,9 @@
 #
 #   inherit conan
 #
+# The shared libraries of its Conan dependencies, if any, are installed under CONAN_RUNTIME_LIBDIR,
+# which the application finds with its RPATH.
+#
 # A recipe that sets CONAN_PKG has no sources. It installs the executables and the shared
 # libraries of Conan packages, with their dependencies, under CONAN_PKG_PREFIX:
 #
@@ -36,6 +39,8 @@ CONAN_PKG ?= ""
 CONAN_PKG_PREFIX ?= "/usr/local"
 # Folder of the sources with the conanfile. CONAN_PKG generates its own.
 CONAN_CONANFILE_DIR ?= "${S}"
+# Private folder of the shared libraries of the Conan dependencies of a recipe with a conanfile
+CONAN_RUNTIME_LIBDIR ?= "${libdir}/${BPN}"
 # Versions and revisions of the dependencies (conan lock create). Used when it exists.
 # With CONAN_PKG, add it to SRC_URI as file://conan.lock.
 CONAN_LOCKFILE ?= "${@conan_default_lockfile(d)}"
@@ -78,10 +83,11 @@ def conan_legacy_remotes(d):
 
 def conan_profile_sections(d):
     sections = ""
-    for section, var in (("options", "CONAN_OPTIONS"),
-                         ("platform_requires", "CONAN_PLATFORM_REQUIRES"),
-                         ("platform_tool_requires", "CONAN_PLATFORM_TOOL_REQUIRES")):
-        values = d.getVar(var).split()
+    # Literal getVar calls, so that bitbake adds the variables to the task signatures
+    for section, values in (("options", d.getVar("CONAN_OPTIONS")),
+                            ("platform_requires", d.getVar("CONAN_PLATFORM_REQUIRES")),
+                            ("platform_tool_requires", d.getVar("CONAN_PLATFORM_TOOL_REQUIRES"))):
+        values = values.split()
         if values:
             sections += "[%s]\n%s\n" % (section, "\n".join(values))
     return sections
@@ -217,6 +223,12 @@ do_conan_fetch[dirs] = "${CONAN_DL_DIR}"
 do_conan_fetch[vardepsexclude] += "CONAN_LOGIN_USERNAME CONAN_PASSWORD"
 addtask conan_fetch after do_patch do_prepare_recipe_sysroot
 
+# Prints the shared libraries of a folder, without the unversioned symbolic links, which are
+# only for linking
+conan_shared_libs() {
+	find $1 -maxdepth 1 \( -name '*.so.*' -o -name '*.so' ! -type l \)
+}
+
 # Builds the dependencies for the recipe. Generates the CMake toolchain and config files
 # for a conanfile, or deploys the packages of CONAN_PKG.
 do_conan_install() {
@@ -231,6 +243,9 @@ do_conan_install() {
 	conan cache restore $archive
 	if [ -n "${CONAN_PKG}" ]; then
 		deploy="--deployer=full_deploy --deployer-folder=${CONAN_OUTPUT_DIR}/deploy"
+	else
+		# Only the dependencies needed at runtime, the shared libraries
+		deploy="--deployer=runtime_deploy --deployer-folder=${CONAN_OUTPUT_DIR}/runtime"
 	fi
 	# The cache only has the binaries that do_conan_fetch selected, so the rest build from source
 	conan install ${CONAN_CONANFILE_DIR} $(conan_profile_args) --build=missing --no-remote \
@@ -244,6 +259,10 @@ do_conan_install() {
 		bbfatal "conan install did not generate conan_toolchain.cmake. Add the CMakeDeps and CMakeToolchain generators to the conanfile."
 	fi
 	echo "include(\"$toolchain\")" > ${WORKDIR}/conan-toolchain.cmake
+	if [ -n "$(conan_shared_libs ${CONAN_OUTPUT_DIR}/runtime)" ]; then
+		# After the CMake toolchain of the recipe, which sets it from OECMAKE_RPATH
+		echo 'list(APPEND CMAKE_INSTALL_RPATH "${CONAN_RUNTIME_LIBDIR}")' >> ${WORKDIR}/conan-toolchain.cmake
+	fi
 	echo ". $(dirname $toolchain)/conanbuild.sh" > ${WORKDIR}/conan-buildenv.sh
 }
 do_conan_install[prefuncs] += "conan_write_profiles"
@@ -301,9 +320,10 @@ conan_pkg_do_install() {
 			cp -R --no-dereference --preserve=mode,links $pkg/bin/. ${D}${bindir}/
 		fi
 		if [ -d $pkg/lib ]; then
-			# The unversioned symbolic links are only for linking
-			find $pkg/lib -maxdepth 1 \( -name '*.so.*' -o -name '*.so' ! -type l \) \
-				-exec cp -R --no-dereference --preserve=mode,links {} ${D}${libdir}/ \;
+			libs=$(conan_shared_libs $pkg/lib)
+			if [ -n "$libs" ]; then
+				cp -R --no-dereference --preserve=mode,links $libs ${D}${libdir}/
+			fi
 		fi
 	done
 	if [ -n "$(ls ${D}${libdir})" ] && [ "${prefix}" != "/usr" ]; then
@@ -313,15 +333,35 @@ conan_pkg_do_install() {
 	rmdir --ignore-fail-on-non-empty ${D}${bindir} ${D}${libdir}
 }
 
+# Installs the shared libraries deployed by conan install for a recipe with a conanfile
+conan_runtime_do_install() {
+	libs=$(conan_shared_libs ${CONAN_OUTPUT_DIR}/runtime)
+	if [ -n "$libs" ]; then
+		install -d ${D}${CONAN_RUNTIME_LIBDIR}
+		cp -R --no-dereference --preserve=mode,links $libs ${D}${CONAN_RUNTIME_LIBDIR}/
+	fi
+}
+
 conan_do_install() {
 	if [ -n "${CONAN_PKG}" ]; then
 		conan_pkg_do_install
 	else
 		cmake_do_install
+		conan_runtime_do_install
 	fi
 }
 
 EXPORT_FUNCTIONS do_install
+
+# The libraries of CONAN_RUNTIME_LIBDIR are only for the application, so bitbake must not
+# take them as providers of their sonames for other recipes
+python conan_private_libs() {
+    libdir = d.expand("${D}${CONAN_RUNTIME_LIBDIR}")
+    if d.getVar("CONAN_PKG") or not os.path.isdir(libdir):
+        return
+    d.appendVar("PRIVATE_LIBS", " " + " ".join(sorted(f for f in os.listdir(libdir) if ".so" in f)))
+}
+do_package[prefuncs] += "conan_private_libs"
 
 python () {
     if len((d.getVar("CONAN_REMOTE_NAME") or "").split()) != len((d.getVar("CONAN_REMOTE_URL") or "").split()):

@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 
 from oeqa.selftest.case import OESelftestTestCase
-from oeqa.utils.commands import bitbake, get_bb_var, runCmd
+from oeqa.utils.commands import bitbake, get_bb_var, get_bb_vars, runCmd
 
 LAYER = os.path.abspath(os.path.join(os.path.dirname(__file__), *[os.pardir] * 4))
 # Recipe of examples/recipe, which builds against Conan dependencies
@@ -142,3 +142,27 @@ class ConanTests(OESelftestTestCase):
         output = bitbake("conan-example").output
         self.assertIn("conan-example OK", output)
         self.assertNotIn("LICENSE does not list", output)
+        # The Conan dependencies are static and linked into the application
+        files = runCmd("oe-pkgdata-util list-pkg-files conan-example").output
+        self.assertNotIn(get_bb_var("CONAN_RUNTIME_LIBDIR", "conan-example"), files)
+
+    def test_recipe_build_shared(self):
+        # Only fmt, because the shared flatbuffers has another CMake target name
+        self.write_config(f'{EXAMPLE_RECIPE}\nCONAN_OPTIONS:pn-conan-example = "fmt/*:shared=True"')
+        output = bitbake("conan-example").output
+        self.assertIn("conan-example OK", output)
+        self.assertNotIn("QA Issue", output)
+        # D, because do_run_example needs do_install while sstate may skip do_package
+        bbvars = get_bb_vars(["CONAN_RUNTIME_LIBDIR", "D", "PKGDATA_DIR", "bindir"], "conan-example")
+        libdir = bbvars["CONAN_RUNTIME_LIBDIR"]
+        files = runCmd("oe-pkgdata-util list-pkg-files conan-example").output
+        self.assertRegex(files, rf"{libdir}/libfmt\.so\.\d+\n")
+        self.assertNotRegex(files, rf"{libdir}/libfmt\.so\n")
+        self.assertNotIn("libflatbuffers", files)
+        dynamic = runCmd(f"readelf -d {bbvars['D']}{bbvars['bindir']}/conan-example").output
+        self.assertRegex(dynamic, rf"\((RPATH|RUNPATH)\).*\[{libdir}\]")
+        # Private to the application, so no other recipe gets them as shlib providers
+        providers = os.path.join(bbvars["PKGDATA_DIR"], "shlibs2", "conan-example.list")
+        if os.path.exists(providers):
+            with open(providers) as f:
+                self.assertNotIn("libfmt", f.read())
