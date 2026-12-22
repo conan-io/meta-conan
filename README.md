@@ -6,22 +6,59 @@ A Yocto layer that brings the [Conan](https://conan.io) C/C++ package manager to
 
 ## Which way do you need?
 
-The layer offers three ways to use Conan. Pick the one that matches what you want to do, then follow its guide:
+The layer offers three ways to use Conan. Find your problem, then follow the guide.
 
-| Way | Use it when... | Who, where | You get |
-|---|---|---|---|
-| [**Cross-compile with the SDK**](docs/sdk.md) | Your app declares its dependencies in a conanfile and you want to cross-compile it for the device without learning Yocto | The image builder produces the SDK. The app developer uses it on their own machine, outside bitbake | A binary for the device |
-| [**Build your app in a Yocto recipe**](docs/recipe.md) | Your app must be built as part of the image: offline, reusing Yocto libraries (e.g. zlib), with license checks like any other recipe | Image builder, inside bitbake | Your app in the image, built from your existing conanfile |
-| [**Install Conan packages into an image**](docs/image.md) | A package is already published in a Conan remote and you want it in the image without writing a recipe to build it | Image builder, inside bitbake | The package and its dependencies in the image |
+### Cross-compile your app on your own machine
 
-The first way can be combined with the third: build a package with the SDK, upload it to a remote and install it into the image. See [SDK to image](docs/sdk-to-image.md).
+**Problem:** your app declares its dependencies in a conanfile and you want to cross-compile it for the device, without learning Yocto.
+
+**Solution:** the image builder adds Conan to the SDK. You build with the usual Conan and CMake commands, outside bitbake.
+
+```
+# local.conf, image builder
+IMAGE_CLASSES += "conan-sdk"
+
+# app developer, after sourcing the SDK environment script
+conan install . -pr:h "$CONAN_YOCTO_HOST_PROFILE" -pr:b "$CONAN_YOCTO_BUILD_PROFILE" --build=missing
+```
+
+Guide: [Cross-compile with the SDK](docs/sdk.md)
+
+### Build your app as part of the image
+
+**Problem:** your app must be built by bitbake: offline, reusing Yocto libraries such as zlib, with license checks like any other recipe.
+
+**Solution:** inherit `conan` in the recipe. Conan provides the dependencies declared in your conanfile within the Yocto build.
+
+```
+inherit cmake conan
+```
+
+Guide: [Build your app in a Yocto recipe](docs/recipe.md)
+
+### Install a published Conan package into the image
+
+**Problem:** a package is already in a Conan remote and you want it in the image, without writing a recipe that builds it.
+
+**Solution:** set its reference in a recipe without sources. The package and its dependencies are installed.
+
+```
+CONAN_PKG = "mosquitto/2.0.18"
+inherit conan
+```
+
+Guide: [Install Conan packages into an image](docs/image.md)
+
+You can also build a package with the SDK, upload it to a remote and install it into the image. See [SDK to image](docs/sdk-to-image.md).
+
+### Host and build profiles
 
 Conan uses two profiles, and the guides refer to them often:
 
 - **Host profile**: describes the device you are building for.
 - **Build profile**: describes the machine that runs the build, which is where build tools such as code generators run.
 
-Every way has a runnable example in [examples](examples).
+Every way has a runnable example. See [examples](examples/README.md).
 
 ## Supported releases
 
@@ -42,12 +79,8 @@ bitbake-layers add-layer ../meta-openembedded/meta-python
 bitbake-layers add-layer ../meta-conan
 ```
 
-## Documentation
+## Reference
 
-- [Cross-compile with the SDK](docs/sdk.md)
-- [Build your app in a Yocto recipe](docs/recipe.md)
-- [Install Conan packages into an image](docs/image.md)
-- [SDK to image: build with the SDK, upload, install](docs/sdk-to-image.md)
 - [Variables reference](docs/variables.md)
 - [Migrating from the previous `conan.bbclass`](docs/migration.md)
 

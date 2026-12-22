@@ -1,8 +1,10 @@
 # Cross-compile with the SDK
 
-## Use it when
+## Problem and solution
 
-Your app declares its dependencies in a conanfile and you want to cross-compile it for a Yocto device without learning Yocto. You work on your own machine with the usual Conan and CMake commands, and the SDK provides the toolchain, the device sysroot and the Conan profiles.
+**Problem:** your app declares its dependencies in a conanfile and you want to cross-compile it for a Yocto device on your own machine, without learning Yocto.
+
+**Solution:** the SDK provides the toolchain, the device sysroot and the Conan profiles. You use the usual Conan and CMake commands.
 
 ## Who and where
 

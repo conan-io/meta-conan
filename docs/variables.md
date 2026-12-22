@@ -18,7 +18,7 @@ These variables are defined in `conan-profile.bbclass`. Set them in `local.conf`
 
 If `CONAN_ARCH` or `CONAN_COMPILER_VERSION` cannot be derived, the build stops and asks you to set it.
 
-The names `CONAN_SETTINGS_BUILD_TYPE`, `CONAN_SETTINGS_COMPILER_CPPSTD` and `CONAN_SETTINGS_COMPILER_LIBCXX` of earlier versions of the class are still used as defaults.
+Recipes still use the names `CONAN_SETTINGS_BUILD_TYPE`, `CONAN_SETTINGS_COMPILER_CPPSTD` and `CONAN_SETTINGS_COMPILER_LIBCXX` of earlier versions of the class as defaults.
 
 ## Recipes and images
 
@@ -30,7 +30,6 @@ Defined in `conan.bbclass`. `do_conan_install` warns when a Conan dependency has
 | `CONAN_PKG_PREFIX` | `/usr/local`. Installation prefix of `CONAN_PKG` |
 | `CONAN_CONANFILE_DIR` | `${S}` |
 | `CONAN_LOCKFILE` | `${S}/conan.lock`, or the `conan.lock` of `SRC_URI` with `CONAN_PKG`. Recommended, so that every build gets the same dependencies. With `CONAN_PKG`, add it to `SRC_URI` as `file://conan.lock` |
-| `CONAN_REMOTES` | `conancenter=https://center2.conan.io`, after the remotes of `CONAN_REMOTE_NAME` and `CONAN_REMOTE_URL` |
 | `CONAN_CONFIG_URL` | Empty. Configuration installed with `conan config install` before fetching |
 | `CONAN_BUILD_POLICY` | `missing`. Value of `conan install --build`. A prebuilt binary matches when the settings and options match, even if it was not built with Yocto. Set `*` to build every package with the toolchain of Yocto |
 | `CONAN_OPTIONS` | `*:shared=True` with `CONAN_PKG`, otherwise empty. `CONAN_PROFILE_HOST_OPTIONS` sets it too |
@@ -43,7 +42,7 @@ Defined in `conan.bbclass`. `do_conan_install` warns when a Conan dependency has
 
 | Variable | Meaning |
 |---|---|
-| `CONAN_REMOTES` | Remotes as `name=url` pairs, separated by spaces. ConanCenter is included by default |
+| `CONAN_REMOTES` | Remotes as `name=url` pairs, separated by spaces. The default is the remotes of `CONAN_REMOTE_NAME` and `CONAN_REMOTE_URL`, followed by `conancenter=https://center2.conan.io`. If you set it yourself, add `conancenter` to keep ConanCenter |
 | `CONAN_REMOTE_NAME`, `CONAN_REMOTE_URL` | Names and URLs of remotes, as in earlier versions of the class. They must have the same number of entries, or the recipe is skipped. These remotes come first in `CONAN_REMOTES` |
 | `CONAN_LOGIN_USERNAME`, `CONAN_PASSWORD` | Passed to Conan by `do_conan_fetch` when a remote needs authentication. They do not change the task signatures. Do not commit the password |
 

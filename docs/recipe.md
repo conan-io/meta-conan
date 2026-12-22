@@ -1,8 +1,10 @@
 # Build your app in a Yocto recipe
 
-## Use it when
+## Problem and solution
 
-Your app must be built as part of the image: offline, reusing libraries from Yocto (such as zlib), and with license checks like any other recipe. The sources declare their dependencies in a conanfile, and Conan provides them within the Yocto build.
+**Problem:** your app must be built as part of the image: offline, reusing libraries from Yocto (such as zlib), and with license checks like any other recipe. Its sources already declare their dependencies in a conanfile.
+
+**Solution:** inherit `conan` in the recipe of the app. Conan provides the dependencies of the conanfile within the Yocto build, and the recipe packages the app like any other.
 
 ## Who and where
 
@@ -15,10 +17,11 @@ The image builder, inside bitbake.
 
 ## Steps
 
-1. Write a CMake recipe that also inherits `conan`. `conan.bbclass` inherits `cmake` too:
+1. Write a recipe for your CMake project that inherits `conan`, in a layer of your build, for example `conan-example_1.0.bb`. `conan.bbclass` inherits `cmake` too, so listing it, as here, is optional:
 
    ```
    LICENSE = "MIT & Apache-2.0"
+   LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
    DEPENDS = "zlib"
 
    SRC_URI = "\
@@ -27,14 +30,16 @@ The image builder, inside bitbake.
        file://CMakeLists.txt \
        file://main.cpp \
    "
+   # The files of SRC_URI are unpacked directly into UNPACKDIR
+   S = "${@d.getVar('UNPACKDIR') or d.getVar('WORKDIR')}"
 
    inherit cmake conan
    ```
 
-2. Build it:
+2. Build it, with the recipe name, which is the file name without the version (`conan-example` here):
 
    ```
-   bitbake <recipe>
+   bitbake conan-example
    ```
 
 3. Add the recipe to `IMAGE_INSTALL` to install the app into an image.
@@ -71,7 +76,7 @@ DEPENDS = "zlib"
 CONAN_PLATFORM_REQUIRES = "zlib/1.3.1"
 ```
 
-Use `CONAN_PLATFORM_TOOL_REQUIRES` for build tools, for example `cmake/3.31.6`. In the [example](../examples/recipe), `zlib` is in `DEPENDS` and CMake finds it in the recipe sysroot.
+The version must be the one of the Yocto recipe. Use `CONAN_PLATFORM_TOOL_REQUIRES` for build tools that a native recipe provides, for example `cmake/3.31.6`. In the [example](../examples/recipe), `zlib` is in `DEPENDS` and CMake finds it in the recipe sysroot.
 
 ## Pin the dependencies
 
@@ -85,7 +90,7 @@ The recipe uses `${S}/conan.lock` when it exists, so add `file://conan.lock` to 
 
 ## Remotes and authentication
 
-Prebuilt binaries come from the remotes in `CONAN_REMOTES`, which includes ConanCenter by default. To add your own remote, or to authenticate against it, see [Variables](variables.md#remotes-and-authentication).
+Prebuilt binaries come from the remotes in `CONAN_REMOTES`. ConanCenter is included unless you set `CONAN_REMOTES` yourself. To add your own remote, or to authenticate against it, see [Remotes and authentication](variables.md#remotes-and-authentication).
 
 ## Packaging
 

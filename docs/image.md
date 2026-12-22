@@ -1,8 +1,10 @@
 # Install Conan packages into an image
 
-## Use it when
+## Problem and solution
 
-A package is already published in a Conan remote and you want it in the image without writing a recipe that builds it. You set the Conan reference, and the package and its dependencies end up in the image.
+**Problem:** a package is already published in a Conan remote and you want it in the image without writing a recipe that builds it.
+
+**Solution:** set `CONAN_PKG` to its reference in a recipe without sources. The package and its dependencies end up in the image.
 
 ## Who and where
 
@@ -15,7 +17,7 @@ The image builder, inside bitbake.
 
 ## Steps
 
-1. Write a recipe without sources that sets `CONAN_PKG`:
+1. Write a recipe without sources that sets `CONAN_PKG`, in a layer of your build. Name the file after the package, for example `conan-mosquitto_2.0.18.bb`. The recipe name is the file name without the version, `conan-mosquitto` here:
 
    ```
    LICENSE = "EPL-2.0 & MIT"
@@ -54,7 +56,7 @@ A recipe that sets `CONAN_PKG` has no sources, and `do_configure` and `do_compil
 
 The prefix is `/usr/local` by default. Change it with `CONAN_PKG_PREFIX`.
 
-This is read from `conan.bbclass`. Other folders of the packages, such as headers or static libraries, are not copied. Because only shared libraries are installed, `CONAN_OPTIONS` defaults to `*:shared=True` with `CONAN_PKG`.
+Other folders of the packages, such as headers or static libraries, are not copied. Because only shared libraries are installed, `CONAN_OPTIONS` defaults to `*:shared=True` with `CONAN_PKG`.
 
 `CONAN_PKG` takes one or more references separated by spaces.
 
@@ -75,7 +77,7 @@ CONAN_PLATFORM_REQUIRES = "openssl/3.5.9"
 DEPENDS = "openssl"
 ```
 
-The version must be the one of the Yocto recipe. [The example](../examples/deploy) does this for openssl.
+The version must be the one of the Yocto recipe. [The example](../examples/deploy) does this for openssl. For build tools, use `CONAN_PLATFORM_TOOL_REQUIRES`, as the [variables reference](variables.md#recipes-and-images) describes.
 
 ## Pin the dependencies
 
@@ -85,17 +87,22 @@ Add a lockfile to `SRC_URI` as `file://conan.lock`:
 SRC_URI = "file://conan.lock"
 ```
 
-With `CONAN_PKG` the recipe looks for `conan.lock` in the unpacked sources. Create the lockfile with `conan lock create`, as the example does. Without a lockfile, `do_conan_fetch` warns that the versions depend on when they are fetched.
+With `CONAN_PKG` the recipe looks for `conan.lock` in the unpacked sources. Create the lockfile with `conan lock create`, as the example does. To update the dependencies, create the lockfile again. Without a lockfile, `do_conan_fetch` warns that the versions depend on when they are fetched.
 
 ## Licenses
 
 `LICENSE` must list the licenses of the package and of its dependencies. The build warns when a Conan dependency has a license that `LICENSE` does not list.
+
+## Build without network access
+
+`do_conan_fetch` is the only task that accesses the network. It saves the packages in `DL_DIR/conan`, and the rest of the build works without network access. With `BB_NO_NETWORK = "1"`, run `bitbake -c conan_fetch <recipe>` once with network access first. See [How it works](recipe.md#how-it-works).
 
 ## Troubleshooting
 
 - **"LICENSE does not list ...".** Add the license that the warning names to `LICENSE`.
 - **A library is missing in the image.** Only shared libraries and executables are installed. Check that `CONAN_OPTIONS` builds the package as shared.
 - **An unexpected package is built from source.** No prebuilt binary matched the settings and options. See [Settings, options and prebuilt binaries](#settings-options-and-prebuilt-binaries).
+- **The recipe is skipped at parse time.** `CONAN_REMOTE_NAME` and `CONAN_REMOTE_URL` must have the same number of entries.
 
 ## Example
 
