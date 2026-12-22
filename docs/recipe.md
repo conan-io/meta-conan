@@ -59,7 +59,7 @@ You do not write a bitbake recipe for each Conan dependency. Most Conan recipes 
 **`do_conan_fetch`** is the only task that accesses the network.
 
 - It downloads the Conan recipes, the sources of the dependencies and the prebuilt binaries of the remotes that match the host profile into `DL_DIR/conan`.
-- It builds the tool requirements for the machine running bitbake, because some of them download binaries when they build (the cmake recipe of ConanCenter, for example).
+- It prepares the tool requirements for the machine running bitbake, from the prebuilt binaries of the remotes or from source, because some of them download binaries when they build (the cmake recipe of ConanCenter, for example).
 - It saves everything in one archive in `DL_DIR/conan`. The name includes a hash of the conanfile, the lockfile, the profile inputs, the architecture of the build machine and its GCC version. When the archive already exists, the task does nothing.
 - With `BB_NO_NETWORK = "1"` and no archive, the task fails. Run `bitbake -c conan_fetch <recipe>` once with network access to fill `DL_DIR`.
 

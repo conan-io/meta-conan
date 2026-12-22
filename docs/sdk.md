@@ -61,10 +61,11 @@ Sourcing the SDK environment script exports their paths:
   - The sysroot is the target sysroot of the SDK, so CMake finds the libraries already in the sysroot with `find_package()`. You can mix Conan packages with libraries from your image.
   - Conan always treats the build as a cross-build and does not run the binaries it builds, even when the device has the same architecture as your machine.
   - When the SDK ships the CMake toolchain of Yocto, the Conan toolchain chains it.
+  - The package IDs include `CONAN_TARGET_ID`, which identifies the tuning, the distribution and the C library of the image. Binaries built for another target, or outside Yocto, do not match. See [Package IDs of the target](variables.md#package-ids-of-the-target).
 - **Build profile** (`CONAN_YOCTO_BUILD_PROFILE`): the machine running the SDK.
   - Tools your build needs, such as code generators, are built to run there. The compiler is detected when Conan loads the profile.
   - The variables of the cross environment (`CC`, `CXX`, `CFLAGS`, `PKG_CONFIG_*` and others) are unset for these builds, so they do not leak into tools built for your machine.
-  - The package IDs of these tools include `user.meta_conan:context`, so they stay apart from packages for a device with the same architecture and compiler as your machine.
+  - These tools keep the usual package IDs, so they can use the prebuilt binaries of your remotes and the binaries already in your Conan cache.
 
 The profiles resolve their paths from variables of the environment script when Conan loads them, so the SDK can be installed anywhere.
 

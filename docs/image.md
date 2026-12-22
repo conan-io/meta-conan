@@ -64,11 +64,11 @@ Other folders of the packages, such as headers or static libraries, are not copi
 
 ## Settings, options and prebuilt binaries
 
-Conan reuses a prebuilt binary from the remote when the settings and options match, even if it was not built with Yocto. The settings of the host profile come from the image configuration. See [Settings of the host profile](variables.md#settings-of-the-host-profile).
+Conan reuses a prebuilt binary from the remote when the settings, the options and `CONAN_TARGET_ID` match. `CONAN_TARGET_ID` identifies the tuning, the distribution and the C library of the image, so binaries that were not built for the same Yocto target do not match. Both come from the image configuration. See [Settings of the host profile](variables.md#settings-of-the-host-profile) and [Package IDs of the target](variables.md#package-ids-of-the-target).
 
 If no binary matches, the default `CONAN_BUILD_POLICY = "missing"` builds the package from source with the toolchain of Yocto. Set `CONAN_BUILD_POLICY = "*"` to build every package from source.
 
-Tools for the build machine always build from source, even when the remote has prebuilt binaries.
+Tools for the build machine keep the usual package IDs, so they can use the prebuilt binaries of the remote.
 
 ## Use Yocto libraries instead of Conan ones
 
@@ -103,7 +103,7 @@ With `CONAN_PKG` the recipe looks for `conan.lock` in the unpacked sources. Crea
 
 - **"LICENSE does not list ...".** Add the license that the warning names to `LICENSE`.
 - **A library is missing in the image.** Only shared libraries and executables are installed. Check that `CONAN_OPTIONS` builds the package as shared.
-- **An unexpected package is built from source.** No prebuilt binary matched the settings and options. See [Settings, options and prebuilt binaries](#settings-options-and-prebuilt-binaries).
+- **An unexpected package is built from source.** No prebuilt binary matched the settings, the options and `CONAN_TARGET_ID`. See [Settings, options and prebuilt binaries](#settings-options-and-prebuilt-binaries).
 - **The recipe is skipped at parse time.** `CONAN_REMOTE_NAME` and `CONAN_REMOTE_URL` must have the same number of entries.
 
 ## Example

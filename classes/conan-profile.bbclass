@@ -12,6 +12,12 @@ CONAN_COMPILER_LIBCXX ?= "libstdc++11"
 CONAN_COMPILER_CPPSTD ?= "gnu17"
 CONAN_BUILD_TYPE ?= "Release"
 
+# Added to the package IDs of the host profile. The Conan settings do not describe the tune,
+# the distro and the libc of the target, which Yocto uses to decide which machines share binaries.
+# Not MULTIMACH_TARGET_SYS, whose PACKAGE_ARCH is the machine in image recipes.
+# Empty leaves the package IDs as Conan computes them.
+CONAN_TARGET_ID ?= "${TUNE_PKGARCH}${TARGET_VENDOR}-${TARGET_OS}"
+
 def conan_arch(d):
     """Conan 'arch' setting for TARGET_ARCH, or an empty string if there is no mapping."""
     import re
@@ -67,6 +73,14 @@ def conan_profile_settings(d):
     ]
     return "[settings]\n" + "".join("%s=%s\n" % (k, v) for k, v in settings if v)
 
+def conan_target_conf(d):
+    """[conf] lines of a Conan host profile that add CONAN_TARGET_ID to the package IDs."""
+    target_id = (d.getVar("CONAN_TARGET_ID") or "").strip()
+    if not target_id:
+        return []
+    return ["user.meta_conan:target_id=%s" % target_id,
+            'tools.info.package_id:confs+=["user.meta_conan:target_id"]']
+
 # Variables of the cross environment (SDK environment-setup script or bitbake task) that
 # point to the target and must not leak into packages Conan builds for the build machine.
 CONAN_BUILD_UNSET_VARS = "\
@@ -95,9 +109,6 @@ def conan_build_profile(d, header, conf=()):
         "{% endif %}",
         "[conf]",
         'tools.build:compiler_executables={"c": "gcc", "cpp": "g++"}',
-        # Separates the package IDs of the build machine from those of a device with the same settings
-        "user.meta_conan:context=build",
-        'tools.info.package_id:confs=["user.meta_conan:context"]',
     ]
     lines += list(conf)
     lines.append("[buildenv]")

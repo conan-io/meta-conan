@@ -9,7 +9,7 @@ The workflows run the same commands as a developer would. Each release is set up
 
 ## Tests
 
-The tests live in [lib/oeqa/selftest/cases/conan.py](../lib/oeqa/selftest/cases/conan.py). They check that the recipes parse without warnings, that the native Conan client runs, that the SDK profiles are correct for several machines, that the SDK environment script exports them and that the SDK dependencies resolve. For `conan.bbclass`, they check the recipe profiles for two machines, build the recipe of [examples/recipe](../examples/recipe), and build a recipe in the format of earlier versions of the class that installs zlib with `CONAN_PKG`. To run them, add meta-conan, meta-oe and meta-python to a build and run:
+The tests live in [lib/oeqa/selftest/cases/conan.py](../lib/oeqa/selftest/cases/conan.py). They check that the recipes parse without warnings, that the native Conan client runs, that the SDK profiles are correct for several machines, that the SDK environment script exports them and that the SDK dependencies resolve. For `conan.bbclass`, they check the recipe profiles for two machines, that a recipe and the SDK add the same `CONAN_TARGET_ID` to the package IDs, and the glibc version and the empty value that the [variables reference](../docs/variables.md#package-ids-of-the-target) describes. They build the recipe of [examples/recipe](../examples/recipe), and build a recipe in the format of earlier versions of the class that installs zlib with `CONAN_PKG`. To run them, add meta-conan, meta-oe and meta-python to a build and run:
 
 ```
 oe-selftest -r conan

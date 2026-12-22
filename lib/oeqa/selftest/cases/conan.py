@@ -1,14 +1,17 @@
 import json
 import os
+import re
 import subprocess
 import tempfile
 
 from oeqa.selftest.case import OESelftestTestCase
-from oeqa.utils.commands import bitbake, get_bb_var, runCmd
+from oeqa.utils.commands import bitbake, get_bb_var, get_bb_vars, runCmd
 
 LAYER = os.path.abspath(os.path.join(os.path.dirname(__file__), *[os.pardir] * 4))
 # Recipe of examples/recipe, which builds against Conan dependencies
 EXAMPLE_RECIPE = f'BBFILES += "{LAYER}/examples/recipe/*.bb"'
+# The line of docs/variables.md that adds the glibc version to CONAN_TARGET_ID
+GLIBC_TARGET_ID = '''CONAN_TARGET_ID:append = "-glibc${@d.getVar('GLIBCVERSION').replace('%', '')}"'''
 
 # Machines used to validate the generated SDK profiles, with the expected Conan arch
 MACHINES = {
@@ -75,8 +78,12 @@ class ConanTests(OESelftestTestCase):
                     self.assertEqual(host["conf"].get("tools.build:sysroot"), sysroot)
                     self.assertEqual(host["conf"].get("tools.build.cross_building:cross_build"), True)
                     self.assertEqual(host["conf"].get("tools.cmake.cmaketoolchain:user_toolchain"), [toolchain])
+                    self.assertTrue(host["conf"].get("user.meta_conan:target_id"))
+                    self.assertEqual(host["conf"].get("tools.info.package_id:confs"), ["user.meta_conan:target_id"])
                     self.assertEqual(build["settings"].get("compiler"), "gcc")
                     self.assertIn("CC=!", build["build_env"].replace(" ", ""))
+                    # The tools for the build machine keep the package IDs of Conan
+                    self.assertNotIn("tools.info.package_id:confs", build["conf"])
 
     def test_sdk_env_script(self):
         self.write_config('IMAGE_CLASSES += "conan-sdk"')
@@ -100,7 +107,7 @@ class ConanTests(OESelftestTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for machine, arch in (("qemux86-64", "x86_64"), ("qemuarm64", "armv8")):
                 with self.subTest(machine=machine):
-                    self.write_config(f'MACHINE = "{machine}"\n{EXAMPLE_RECIPE}\n'
+                    self.write_config(f'MACHINE = "{machine}"\n{EXAMPLE_RECIPE}\nIMAGE_CLASSES += "conan-sdk"\n'
                                       'CONAN_PLATFORM_REQUIRES:pn-conan-example = "zlib/1.3.1"\n'
                                       'CONAN_PLATFORM_TOOL_REQUIRES:pn-conan-example = "cmake/3.31.6"')
                     for name, var in (("host", "CONAN_HOST_PROFILE"), ("build", "CONAN_BUILD_PROFILE")):
@@ -118,6 +125,20 @@ class ConanTests(OESelftestTestCase):
                     self.assertEqual(build["platform_tool_requires"], ["cmake/3.31.6"])
                     self.assertEqual(build["settings"].get("compiler"), "gcc")
                     self.assertIn("CC=!", build["build_env"].replace(" ", ""))
+                    bbvars = get_bb_vars(["TUNE_PKGARCH", "TARGET_VENDOR", "TARGET_OS"], "conan-example")
+                    target_id = "{TUNE_PKGARCH}{TARGET_VENDOR}-{TARGET_OS}".format(**bbvars)
+                    self.assertEqual(host["conf"].get("user.meta_conan:target_id"), target_id)
+                    # Image recipes set PACKAGE_ARCH to the machine, and the SDK must still get the same value
+                    self.assertEqual(getvar("CONAN_TARGET_ID"), target_id)
+
+    def test_target_id(self):
+        self.write_config(f"{EXAMPLE_RECIPE}\n{GLIBC_TARGET_ID}")
+        glibc = getvar("GLIBCVERSION", "conan-example").replace("%", "")
+        self.assertRegex(getvar("CONAN_HOST_PROFILE", "conan-example"),
+                         rf"\nuser\.meta_conan:target_id=\S+-glibc{re.escape(glibc)}\n")
+        # An empty value leaves the package IDs as Conan computes them
+        self.write_config(f'{EXAMPLE_RECIPE}\nCONAN_TARGET_ID = ""')
+        self.assertNotIn("user.meta_conan", getvar("CONAN_HOST_PROFILE", "conan-example"))
 
     def test_pkg_build(self):
         # A recipe in the format of earlier versions of conan.bbclass

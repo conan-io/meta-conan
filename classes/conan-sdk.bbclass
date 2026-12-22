@@ -37,9 +37,9 @@ def conan_sdk_host_profile(d):
         "{% if os.path.exists(oe_toolchain) %}",
         'tools.cmake.cmaketoolchain:user_toolchain=["{{ oe_toolchain }}"]',
         "{% endif %}",
-        "",
     ]
-    return "\n".join(lines)
+    lines += conan_target_conf(d)
+    return "\n".join(lines) + "\n"
 
 # environment-setup.d script that exports the paths of the profiles matching the sourced target
 def conan_sdk_env_script(d):

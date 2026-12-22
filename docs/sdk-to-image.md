@@ -66,11 +66,12 @@
 
 ## Keep the settings and options equal
 
-Conan reuses a binary when its settings and options match those of the build. If they differ, the default `CONAN_BUILD_POLICY = "missing"` does not fail: it builds the package from source in Yocto.
+Conan reuses a binary when its settings, its options and `CONAN_TARGET_ID` match those of the build. If they differ, the default `CONAN_BUILD_POLICY = "missing"` does not fail: it builds the package from source in Yocto.
 
 How the settings and options of both sides are chosen:
 
 - **Settings.** The SDK host profile and the recipe host profile take their settings from the same variables (`CONAN_ARCH`, `CONAN_COMPILER_VERSION`, `CONAN_COMPILER_LIBCXX`, `CONAN_COMPILER_CPPSTD`, `CONAN_BUILD_TYPE`). If the SDK and the image are built from the same configuration, they are equal. If you set one of these variables for one build only, they differ.
+- **Target ID.** Both host profiles add `CONAN_TARGET_ID` to the package IDs. Its default comes from the tuning, the distribution and the C library, so it is equal when the SDK and the image are built for the same machine. If you set `CONAN_TARGET_ID`, for example to add the glibc version, set it for both builds. See [Package IDs of the target](variables.md#package-ids-of-the-target).
 - **Options.** With `CONAN_PKG`, `CONAN_OPTIONS` defaults to `*:shared=True`, which is the option used in step 1. If you pass other options in step 1, set `CONAN_OPTIONS` to the same options.
 
 ## Check that the binary was reused

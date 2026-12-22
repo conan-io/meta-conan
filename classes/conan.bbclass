@@ -102,6 +102,7 @@ def conan_recipe_host_profile(d):
         "tools.env:deactivation_mode=function",
     ]
     lines += d.getVar("CONAN_EXTRA_CONFIG").split()
+    lines += conan_target_conf(d)
     lines.append(conan_profile_sections(d))
     return "\n".join(lines)
 
@@ -123,7 +124,7 @@ python conan_write_profiles() {
     conan_check_profile_settings(d)
     profiles = d.getVar("CONAN_PROFILES_DIR")
     bb.utils.mkdirhier(profiles)
-    inputs = [conan_profile_settings(d), conan_profile_sections(d)]
+    inputs = [conan_profile_settings(d), "\n".join(conan_target_conf(d)), conan_profile_sections(d)]
     inputs += [d.getVar(v) for v in ("CONAN_REMOTES", "CONAN_CONFIG_URL", "CONAN_BUILD_POLICY", "CONAN_EXTRA_CONFIG")]
     files = {
         os.path.join(profiles, "host"): d.getVar("CONAN_HOST_PROFILE"),
