@@ -2,9 +2,9 @@
 
 ## Problem and solution
 
-**Problem:** a package is already published in a Conan remote and you want it in the image without writing a recipe that builds it.
+**Problem:** a package is already published in a Conan remote and you want it in the image without writing a bitbake recipe for it and for each of its dependencies.
 
-**Solution:** set `CONAN_PKG` to its reference in a recipe without sources. The package and its dependencies end up in the image.
+**Solution:** set `CONAN_PKG` to its reference in a single bitbake recipe without sources. The package and all its Conan dependencies end up in the image.
 
 ## Who and where
 
@@ -17,7 +17,7 @@ The image builder, inside bitbake.
 
 ## Steps
 
-1. Write a recipe without sources that sets `CONAN_PKG`, in a layer of your build. Name the file after the package, for example `conan-mosquitto_2.0.18.bb`. The recipe name is the file name without the version, `conan-mosquitto` here:
+1. Write a bitbake recipe without sources that sets `CONAN_PKG`, in a layer of your build. Name the file after the package, for example `conan-mosquitto_2.0.18.bb`. The recipe name is the file name without the version, `conan-mosquitto` here:
 
    ```
    LICENSE = "EPL-2.0 & MIT"
@@ -48,7 +48,7 @@ The package and its dependencies are installed in the image.
 
 ## What gets installed
 
-A recipe that sets `CONAN_PKG` has no sources, and `do_configure` and `do_compile` do nothing. The class generates a conanfile that requires the references in `CONAN_PKG`, deploys the packages, and installs from them:
+A bitbake recipe that sets `CONAN_PKG` has no sources, and `do_configure` and `do_compile` do nothing. The class generates a conanfile that requires the references in `CONAN_PKG`, deploys the packages and all their Conan dependencies, and installs from them:
 
 - The executables (the `bin` folder of each package) into `bindir`.
 - The shared libraries (the `lib` folder of each package) into `libdir`. The unversioned `.so` symbolic links that are only for linking are not installed.
@@ -58,7 +58,7 @@ The prefix is `/usr/local` by default. Change it with `CONAN_PKG_PREFIX`.
 
 Other folders of the packages, such as headers or static libraries, are not copied. Because only shared libraries are installed, `CONAN_OPTIONS` defaults to `*:shared=True` with `CONAN_PKG`.
 
-`CONAN_PKG` takes one or more references separated by spaces.
+`CONAN_PKG` takes one or more references separated by spaces. One bitbake recipe covers the whole dependency graph of those references.
 
 ## Settings, options and prebuilt binaries
 

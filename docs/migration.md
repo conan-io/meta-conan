@@ -1,10 +1,10 @@
 # Migrating from the previous `conan.bbclass`
 
-The earlier version of `conan.bbclass` remains in the [conan2/scarthgap](https://github.com/conan-io/meta-conan/tree/conan2/scarthgap) branch. It only supported recipes that set `CONAN_PKG`. Those recipes use mostly the same variables with the new class, but check the changes below before you move them.
+The earlier version of `conan.bbclass` remains in the [conan2/scarthgap](https://github.com/conan-io/meta-conan/tree/conan2/scarthgap) branch. It only supported bitbake recipes that set `CONAN_PKG`. Those bitbake recipes use mostly the same variables with the new class, but check the changes below before you move them.
 
-## Changes that can need an edit in your recipe
+## Changes that can need an edit in your bitbake recipe
 
-- **`LICENSE` and `PV`.** The class no longer sets `LICENSE = "MIT"` and `PV = "0.3.0"`. Set `LICENSE` in the recipe, as for any other recipe. `PV` comes from the file name of the recipe.
+- **`LICENSE` and `PV`.** The class no longer sets `LICENSE = "MIT"` and `PV = "0.3.0"`. Set `LICENSE` in the bitbake recipe, as for any other bitbake recipe. `PV` comes from the file name of the bitbake recipe.
 - **`DEBUG_BUILD`.** It no longer selects a `Debug` build. Set `CONAN_BUILD_TYPE = "Debug"` instead.
 - **Removed variables.** `CONAN_LOGLEVEL`, `CONAN_EXTRA_CFLAGS`, `CONAN_EXTRA_CXXFLAGS`, `CONAN_CONF_SOURCES_DOWNLOAD_CACHE`, `CONAN_PROFILE_BUILD_PATH`, `CONAN_PROFILE_HOST_PATH` and `CLEAN_CONAN_CACHE` no longer have an effect. The compilers and flags come from the task environment of the recipe. Use `CONAN_EXTRA_CONFIG` for other `[conf]` lines of the host profile.
 - **What is installed.** The class installs the executables from the `bin` folder and the shared libraries from the `lib` folder of each package. The earlier version moved every `.so*` file it found in the deployed packages, so libraries in subfolders of `lib` are no longer installed, and neither are the unversioned `.so` links that are only for linking.
@@ -15,10 +15,10 @@ The earlier version of `conan.bbclass` remains in the [conan2/scarthgap](https:/
 
 - The network access moves from `do_configure` and `do_compile` to `do_conan_fetch`, so builds without network work once the downloads are in `DL_DIR`.
 - The earlier version ran `conan install --update` on every build. The new class fetches once and reuses the archive in `DL_DIR` while the conanfile, the lockfile and the profile inputs stay the same. To refresh the packages, change one of them or delete the archive.
-- `do_conan_fetch` warns when the recipe has no lockfile. See [Pin the dependencies](image.md#pin-the-dependencies).
+- `do_conan_fetch` warns when the bitbake recipe has no lockfile. See [Pin the dependencies](image.md#pin-the-dependencies).
 - The tools for the build machine build from source, even with prebuilt binaries in your remotes. Their package IDs include `user.meta_conan:context`, which keeps them apart from the packages of a device with the same architecture and compiler as the build machine.
-- Each recipe has its own Conan cache in `WORKDIR`, instead of a cache shared by all recipes in `TMPDIR`.
-- The `ld.so.conf.d` file is named after the recipe instead of `conan.conf`, so several recipes can be installed into the same image.
+- Each bitbake recipe has its own Conan cache in `WORKDIR`, instead of a cache shared by all of them in `TMPDIR`.
+- The `ld.so.conf.d` file is named after the bitbake recipe instead of `conan.conf`, so several of them can be installed into the same image.
 
 ## Variable names
 
