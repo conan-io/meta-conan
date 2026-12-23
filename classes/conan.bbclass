@@ -259,7 +259,8 @@ do_conan_install() {
 		bbfatal "conan install did not generate conan_toolchain.cmake. Add the CMakeDeps and CMakeToolchain generators to the conanfile."
 	fi
 	echo "include(\"$toolchain\")" > ${WORKDIR}/conan-toolchain.cmake
-	if [ -n "$(conan_shared_libs ${CONAN_OUTPUT_DIR}/runtime)" ]; then
+    runtime_libs=$(conan_shared_libs ${CONAN_OUTPUT_DIR}/runtime)
+    if [ -n "$runtime_libs" ]; then
 		# After the CMake toolchain of the recipe, which sets it from OECMAKE_RPATH
 		echo 'list(APPEND CMAKE_INSTALL_RPATH "${CONAN_RUNTIME_LIBDIR}")' >> ${WORKDIR}/conan-toolchain.cmake
 	fi
