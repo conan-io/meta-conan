@@ -1,3 +1,8 @@
+> [!WARNING]
+> This branch is no longer maintained and receives no fixes.
+>
+> The layer is now developed in the [main](https://github.com/conan-io/meta-conan/tree/main) branch. See the [supported releases](https://github.com/conan-io/meta-conan/tree/main#supported-releases) and the [branch policy](https://github.com/conan-io/meta-conan/tree/main#branches). To move your bitbake recipes, see [Migrating from the previous conan.bbclass](https://github.com/conan-io/meta-conan/blob/main/docs/migration.md).
+
 # Meta Conan: A Yocto layer for Conan client
 
 [![Yocto Layer Validation](https://github.com/conan-io/meta-conan/actions/workflows/yocto-validation.yml/badge.svg)](https://github.com/conan-io/meta-conan/actions/workflows/yocto-validation.yml)
