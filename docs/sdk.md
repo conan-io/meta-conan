@@ -64,7 +64,6 @@ Sourcing the SDK environment script exports their paths:
 - **Build profile** (`CONAN_YOCTO_BUILD_PROFILE`): the machine running the SDK.
   - Tools your build needs, such as code generators, are built to run there. The compiler is detected when Conan loads the profile.
   - The variables of the cross environment (`CC`, `CXX`, `CFLAGS`, `PKG_CONFIG_*` and others) are unset for these builds, so they do not leak into tools built for your machine.
-  - The package IDs of these tools include `user.meta_conan:context`, so they stay apart from packages for a device with the same architecture and compiler as your machine.
 
 The profiles resolve their paths from variables of the environment script when Conan loads them, so the SDK can be installed anywhere.
 

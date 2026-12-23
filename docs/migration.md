@@ -16,7 +16,6 @@ The earlier version of `conan.bbclass` remains in the [conan2/scarthgap](https:/
 - The network access moves from `do_configure` and `do_compile` to `do_conan_fetch`, so builds without network work once the downloads are in `DL_DIR`.
 - The earlier version ran `conan install --update` on every build. The new class fetches once and reuses the archive in `DL_DIR` while the conanfile, the lockfile and the profile inputs stay the same. To refresh the packages, change one of them or delete the archive.
 - `do_conan_fetch` warns when the bitbake recipe has no lockfile. See [Pin the dependencies](image.md#pin-the-dependencies).
-- The tools for the build machine build from source, even with prebuilt binaries in your remotes. Their package IDs include `user.meta_conan:context`, which keeps them apart from the packages of a device with the same architecture and compiler as the build machine.
 - Each bitbake recipe has its own Conan cache in `WORKDIR`, instead of a cache shared by all of them in `TMPDIR`.
 - The `ld.so.conf.d` file is named after the bitbake recipe instead of `conan.conf`, so several of them can be installed into the same image.
 

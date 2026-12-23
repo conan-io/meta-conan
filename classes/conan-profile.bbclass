@@ -95,9 +95,6 @@ def conan_build_profile(d, header, conf=()):
         "{% endif %}",
         "[conf]",
         'tools.build:compiler_executables={"c": "gcc", "cpp": "g++"}',
-        # Separates the package IDs of the build machine from those of a device with the same settings
-        "user.meta_conan:context=build",
-        'tools.info.package_id:confs=["user.meta_conan:context"]',
     ]
     lines += list(conf)
     lines.append("[buildenv]")
