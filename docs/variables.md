@@ -29,6 +29,7 @@ Defined in `conan.bbclass`. `do_conan_install` warns when a Conan dependency has
 | `CONAN_PKG` | Empty. Conan references to install without sources |
 | `CONAN_PKG_PREFIX` | `/usr/local`. Installation prefix of `CONAN_PKG` |
 | `CONAN_CONANFILE_DIR` | `${S}` |
+| `CONAN_RUNTIME_LIBDIR` | `${libdir}/${BPN}`. Installation folder of the shared libraries of the Conan dependencies of a recipe with a conanfile. The libraries in it are private to the recipe, so use a folder only for them |
 | `CONAN_LOCKFILE` | `${S}/conan.lock`, or the `conan.lock` of `SRC_URI` with `CONAN_PKG`. Recommended, so that every build gets the same dependencies. With `CONAN_PKG`, add it to `SRC_URI` as `file://conan.lock` |
 | `CONAN_CONFIG_URL` | Empty. Configuration installed with `conan config install` before fetching |
 | `CONAN_BUILD_POLICY` | `missing`. Value of `conan install --build`. A prebuilt binary matches when the settings and options match, even if it was not built with Yocto. Set `*` to build every package with the toolchain of Yocto |
