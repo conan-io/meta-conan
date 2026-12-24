@@ -71,6 +71,18 @@ Every way has a runnable example. See [examples](examples/README.md).
 
 The integration is tested with GCC toolchains and CMake projects.
 
+### Branches
+
+Use `main` for every release in the table above. `LAYERSERIES_COMPAT` in [conf/layer.conf](conf/layer.conf) and the CI cover the same releases.
+
+The other branches hold earlier versions of the layer. They are not maintained and receive no fixes:
+
+| Branch | Contents |
+|---|---|
+| `conan2/scarthgap` | Previous `conan.bbclass` with Conan 2.12. See [the migration guide](docs/migration.md). |
+| `master`, `kirkstone`, `dunfell` | First Conan 2 version of the class, with Conan 2.0.11. |
+| `honister`, `hardknott`, `zeus`, `warrior`, `thud` | Conan 1 versions of the class. |
+
 ## Adding the layer
 
 The layer needs [openembedded-core](https://git.openembedded.org/openembedded-core) plus meta-oe and meta-python from [meta-openembedded](https://git.openembedded.org/meta-openembedded):
