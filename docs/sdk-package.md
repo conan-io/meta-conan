@@ -122,14 +122,9 @@ yocto-sdk-qemuarm64/6.0.5
 [conf]
 tools.build.cross_building:cross_build=True
 tools.build.cross_building:can_run=False
-# Separates the binaries built with different SDKs
-user.yocto:sdk=qemuarm64-6.0.5
-tools.info.package_id:confs=["user.yocto:sdk"]
 ```
 
 Copy the `[settings]` section from the profile in `$CONAN_YOCTO_HOST_PROFILE` of an installed SDK.
-
-Conan does not include the content of the SDK in the package ID of the binaries built with it. Change the value of `user.yocto:sdk` when you publish an SDK with different content.
 
 Put the `profiles` folder in a git repository, so developers can install it with [`conan config install`](https://docs.conan.io/2/reference/commands/config.html).
 
@@ -166,6 +161,7 @@ cmake --build --preset conan-release
 
 - The SDK only runs on Linux, on the architecture it was built for.
 - The path of the Conan cache cannot contain spaces.
+- The package ID of a binary does not depend on the SDK. Conan reuses binaries built with one SDK when you change to another one with the same settings.
 - The [`finalize()`](https://docs.conan.io/2/reference/conanfile/methods/finalize.html) method is experimental in Conan. Use Conan 2.36.0 or newer, which runs it again after a failed installation.
 - Tested with an SDK of `core-image-minimal` for `raspberrypi0-2w-64` (Yocto 6.0.5, GCC 15), building `zlib/1.4`.
 
