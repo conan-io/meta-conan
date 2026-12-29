@@ -3,6 +3,7 @@ import os
 import subprocess
 import tempfile
 
+import bb.tinfoil
 from oeqa.selftest.case import OESelftestTestCase
 from oeqa.utils.commands import bitbake, get_bb_var, get_bb_vars, runCmd
 
@@ -22,7 +23,10 @@ MACHINES = {
 
 
 def getvar(var, recipe="core-image-minimal"):
-    return runCmd(f"bitbake-getvar -r {recipe} --value {var}", stderr=subprocess.PIPE).output
+    # Not bitbake-getvar, because its stdout can mix bitbake messages with the value
+    with bb.tinfoil.Tinfoil() as tinfoil:
+        tinfoil.prepare(quiet=2)
+        return tinfoil.parse_recipe(recipe).getVar(var) or ""
 
 
 class ConanTests(OESelftestTestCase):
