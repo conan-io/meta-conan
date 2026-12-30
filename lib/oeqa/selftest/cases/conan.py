@@ -140,6 +140,29 @@ class ConanTests(OESelftestTestCase):
         self.assertIn("/etc/ld.so.conf.d/conan-zlib.conf", files)
         self.assertNotIn("LICENSE does not list", output)
 
+    def test_license_names(self):
+        # The test writes the dependency graph, because the packages of ConanCenter can change their license
+        recipes = os.path.join(self.builddir, "conan-test-recipes")
+        graph_dir = os.path.join(recipes, "graph")
+        os.makedirs(graph_dir, exist_ok=True)
+        node = {"ref": "foo/1.0", "recipe": "Downloaded", "context": "host", "license": "LGPL-3.0"}
+        with open(os.path.join(graph_dir, "graph.json"), "w") as f:
+            json.dump({"graph": {"nodes": {"1": node}}}, f)
+        with open(os.path.join(recipes, "conan-licenses_1.0.bb"), "w") as f:
+            f.write('inherit conan\nLICENSE = "MIT"\nCONAN_PKG = "foo/1.0"\n'
+                    f'CONAN_OUTPUT_DIR = "{graph_dir}"\n'
+                    'do_check_licenses() {\n\t:\n}\n'
+                    'do_check_licenses[prefuncs] += "conan_check_licenses"\n'
+                    'do_check_licenses[nostamp] = "1"\n'
+                    'addtask check_licenses\n')
+        config = f'BBFILES += "{recipes}/*.bb"\n'
+        # Yocto uses LGPL-3.0-only for the LGPL-3.0 of the Conan package
+        self.write_config(config + 'LICENSE:pn-conan-licenses = "LGPL-3.0-only"')
+        self.assertNotIn("LICENSE does not list", bitbake("conan-licenses -c check_licenses").output)
+        self.write_config(config)
+        self.assertIn("LICENSE does not list LGPL-3.0-only, the license of the Conan dependencies foo/1.0",
+                      bitbake("conan-licenses -c check_licenses").output)
+
     def test_recipe_build(self):
         # The recipe runs the application with QEMU user mode emulation
         self.write_config(EXAMPLE_RECIPE)
