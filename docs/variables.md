@@ -20,6 +20,17 @@ If `CONAN_ARCH` or `CONAN_COMPILER_VERSION` cannot be derived, the build stops a
 
 Recipes still use the names `CONAN_SETTINGS_BUILD_TYPE`, `CONAN_SETTINGS_COMPILER_CPPSTD` and `CONAN_SETTINGS_COMPILER_LIBCXX` of earlier versions of the class as defaults.
 
+## SDK package
+
+Defined in `conan-sdk.bbclass`. See [SDK as a Conan package](sdk-package.md).
+
+| Variable | Default |
+|---|---|
+| `CONAN_SDK_PACKAGE` | `0`. Set `1` to package the SDK installer as a Conan package |
+| `CONAN_SDK_PACKAGE_NAME` | `yocto-sdk-<machine>-<image>` |
+| `CONAN_SDK_PACKAGE_VERSION` | `${SDK_VERSION}` |
+| `CONAN_SDK_PACKAGE_RECIPE` | `files/conan-sdk-package/conanfile.py` of meta-conan |
+
 ## Recipes and images
 
 Defined in `conan.bbclass`. `do_conan_install` warns when a Conan dependency has a license that `LICENSE` does not list.

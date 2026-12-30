@@ -103,5 +103,6 @@ Add any other library of your image that the app uses in the same way.
 
 ## See also
 
+- [SDK as a Conan package](sdk-package.md), to distribute the SDK through a Conan remote
 - [Variables reference](variables.md)
 - [Build your app in a Yocto recipe](recipe.md), to build the same app as part of an image

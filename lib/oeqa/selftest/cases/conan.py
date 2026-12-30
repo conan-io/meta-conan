@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 
@@ -98,6 +99,35 @@ class ConanTests(OESelftestTestCase):
     def test_sdk_dependencies(self):
         self.write_config('MACHINE = "qemuarm64"\nIMAGE_CLASSES += "conan-sdk"')
         bitbake("core-image-minimal -c populate_sdk -n")
+
+    def test_sdk_package(self):
+        self.write_config('MACHINE = "qemuarm64"\nIMAGE_CLASSES += "conan-sdk"\nCONAN_SDK_PACKAGE = "1"')
+        bitbake("core-image-minimal -c populate_sdk -n")
+        name = getvar("CONAN_SDK_PACKAGE_NAME")
+        version = getvar("CONAN_SDK_PACKAGE_VERSION")
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(f"{tmp}/source")
+            os.makedirs(f"{tmp}/app")
+            shutil.copy(f"{LAYER}/files/conan-sdk-package/conanfile.py", f"{tmp}/source")
+            # A fake installer: the package only needs the environment-setup script it writes
+            with open(f"{tmp}/source/sdk-toolchain-installer.sh", "w") as f:
+                f.write('echo "export OECORE_NATIVE_SYSROOT=$3/native" > "$3/environment-setup-fake"\n'
+                        'echo "export OECORE_TARGET_SYSROOT=$3/target" >> "$3/environment-setup-fake"\n')
+            with open(f"{tmp}/build", "w") as f:
+                f.write("[settings]\nos=Linux\narch={{ detect_api.detect_arch() }}\n")
+            with open(f"{tmp}/host", "w") as f:
+                f.write(getvar("CONAN_SDK_PACKAGE_PROFILE") + "\n")
+            open(f"{tmp}/app/conanfile.txt", "w").close()
+
+            self.conan(f"export-pkg {tmp}/source --name={name} --version={version} "
+                       f"-pr:h {tmp}/build -pr:b {tmp}/build --no-remote", CONAN_HOME=f"{tmp}/builder")
+            self.conan(f'cache save "{name}/{version}:*" --file {tmp}/sdk.tgz', CONAN_HOME=f"{tmp}/builder")
+            self.conan(f"cache restore {tmp}/sdk.tgz", CONAN_HOME=f"{tmp}/developer")
+            self.conan(f"install {tmp}/app -pr:h {tmp}/host -pr:b {tmp}/build --no-remote "
+                       f"-g VirtualBuildEnv -of {tmp}/out", CONAN_HOME=f"{tmp}/developer")
+
+            env = runCmd(f'. {tmp}/out/conanbuild.sh && echo "$OECORE_TARGET_SYSROOT"', executable="/bin/bash").output
+            self.assertTrue(env.startswith(f"{tmp}/developer/") and env.endswith("/target"), env)
 
     def test_recipe_profiles(self):
         # test_sdk_profiles covers the arch mapping of every machine

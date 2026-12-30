@@ -26,6 +26,8 @@ conan install . -pr:h "$CONAN_YOCTO_HOST_PROFILE" -pr:b "$CONAN_YOCTO_BUILD_PROF
 
 Guide: [Cross-compile with the SDK](docs/sdk.md)
 
+To hand the SDK to developers through a Conan remote, see [SDK as a Conan package](docs/sdk-package.md).
+
 ### Build your app as part of the image
 
 **Problem:** your app must be built by bitbake: offline, reusing Yocto libraries such as zlib, with license checks like any other bitbake recipe.
