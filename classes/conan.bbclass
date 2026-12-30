@@ -287,6 +287,8 @@ python conan_check_licenses() {
         if isinstance(licenses, str):
             licenses = [licenses]
         for lic in licenses:
+            # Conan recipes can use license names that Yocto has replaced, e.g. LGPL-3.0
+            lic = d.getVarFlag("SPDXLICENSEMAP", lic) or lic
             if lic not in declared:
                 missing.setdefault(lic, []).append(node["ref"])
     for lic, refs in missing.items():
